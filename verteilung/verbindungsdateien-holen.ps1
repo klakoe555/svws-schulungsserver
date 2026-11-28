@@ -9,12 +9,19 @@
 #   -Ziel <Ordner>       anderer Zielordner (zum Testen)
 #   -Probelauf           nur anzeigen, nichts kopieren oder loeschen
 #   -Still               fuer Autostart/Anmeldeskript (wertet nur die .cmd aus: Fenster bleibt nur bei Fehler offen)
+#   -Knopf               Aufruf ueber den Knopf "Verbindungsdateien holen" der persoenlichen Startseite
+#                        (wertet nur die .cmd aus: Fenster schliesst sich nach Erfolg nach 5 Sekunden)
+#
+# Knopf auf der Startseite: Jeder Lauf meldet fuer den angemeldeten Windows-Benutzer die Adresse "svws-holen:"
+# an (HKCU\Software\Classes\svws-holen, keine Adminrechte noetig). Sie startet "Verbindungsdateien holen.cmd -Knopf"
+# aus dem Ordner, in dem dieses Skript liegt.
 
 param(
     [Parameter(Mandatory = $true)][string]$Server,
     [string]$Ziel = 'C:\SVWS-Arbeitsverzeichnis\Connection-Files',
     [switch]$Probelauf,
-    [switch]$Still
+    [switch]$Still,
+    [switch]$Knopf
 )
 
 $ErrorActionPreference = 'Stop'
@@ -25,6 +32,26 @@ function Abbruch([string]$text) {
     Write-Host "FEHLER: $text" -ForegroundColor Red
     exit 1
 }
+
+function Set-KnopfAdresse {
+    $cmd = Join-Path $PSScriptRoot 'Verbindungsdateien holen.cmd'
+    if (-not (Test-Path $cmd)) { return }
+    $schluessel = 'HKCU:\Software\Classes\svws-holen'
+    $befehl = '"' + $cmd + '" -Knopf'
+    try {
+        $alt = (Get-ItemProperty -LiteralPath "$schluessel\shell\open\command" -ErrorAction SilentlyContinue).'(default)'
+        if ($alt -eq $befehl) { return }
+        New-Item -Path "$schluessel\shell\open\command" -Force | Out-Null
+        Set-ItemProperty -LiteralPath $schluessel -Name '(default)' -Value 'URL:SVWS Verbindungsdateien holen'
+        New-ItemProperty -LiteralPath $schluessel -Name 'URL Protocol' -Value '' -PropertyType String -Force | Out-Null
+        Set-ItemProperty -LiteralPath "$schluessel\shell\open\command" -Name '(default)' -Value $befehl
+        Write-Host 'Knopf "Verbindungsdateien holen" auf der Startseite eingerichtet.'
+    } catch {
+        Write-Host "Hinweis: Knopf auf der Startseite konnte nicht eingerichtet werden ($($_.Exception.Message))." -ForegroundColor Yellow
+    }
+}
+
+if (-not $Probelauf) { Set-KnopfAdresse }
 
 # 1. Beim Server abholen (ohne Proxy: der Server muss die echte PC-Adresse sehen)
 $url = "http://$Server/verbindungsdateien.zip"

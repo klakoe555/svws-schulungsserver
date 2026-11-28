@@ -15,3 +15,6 @@ Am Teilnehmer-PC:
 Der Server erkennt den PC an seiner IP (PC-Zuordnung in der Admin-Oberflaeche, Reiter Startseiten)
 und liefert nur dessen eigene Dateien nach C:\SVWS-Arbeitsverzeichnis\Connection-Files.
 Neue Dateien auf dem Server: Admin-Oberflaeche "Verbindungsdateien neu erstellen".
+
+Knopf auf der persoenlichen Startseite: Der erste Lauf dieses Skripts (Doppelklick oder Autostart)
+richtet fuer den Windows-Benutzer den Knopf "Verbindungsdateien holen" ein. Danach genuegt der Knopf.

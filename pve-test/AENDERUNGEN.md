@@ -171,3 +171,16 @@ Gleiche Änderung in `github/svws-schulungsserver/pve-test` und `svwsadh`.
 Getestet in Docker (Debian trixie + nginx, Windows-PC als Teilnehmer 5): 403, 404, Probelauf, echter Lauf über die .cmd, Server aus; Dateien bytegleich.
 Auf dem Server einspielen: Skripte nach /root/schulung, `bash schild3-web.sh`, dann `bash verbindungsdateien-erstellen.sh` (oder Admin-Knopf). Kein Zugriffsschutz über die IP hinaus.
 Am 28.11.2026 11:55 nach Klaus' Freigabe auf pve eingespielt: beide Skripte nach /root/schulung, `schild3-web.sh` und `verbindungsdateien-erstellen.sh` gelaufen (alle Prüfungen OK, 20 ZIPs in /var/lib/schild3-verbindungsdateien). Sicherung: `/root/vd-verteilung-sicherung-20261128/` (alte Skripte, nginx+webroot-tgz, alte verbindungsdateien). Vom PC 192.168.178.27 (Testeintrag Tln 1) über die .cmd geholt: 6 Dateien, bytegleich mit dem Server; Startseite und Admin-Oberfläche unverändert erreichbar.
+
+## 28.11.2026 mittags: Knopf „Verbindungsdateien holen“ auf der persönlichen Startseite (auf pve eingespielt)
+
+| Datei | Änderung |
+|---|---|
+| schild3-web.sh (eingebettete tln.html) | Karte „SchILD3“: Knopf „Verbindungsdateien holen“ (Adresse `svws-holen:holen`) und Prüfzeile per HEAD `/verbindungsdateien.zip`: „Für diesen PC: Teilnehmer n“ / Warnung, wenn der PC zu einem anderen Teilnehmer gehört / Knopf grau bei 403 bzw. 404; Hinweistext und Link „Dateien als ZIP herunterladen“. Sicherung der alten Fassung: Scratchpad `schild3-web.sh.vor-knopf`, außerdem Git-Stand 12780e1 |
+| verteilung/verbindungsdateien-holen.ps1 | meldet bei jedem Lauf (außer Probelauf) für den Windows-Benutzer die Adresse `svws-holen:` an (HKCU\Software\Classes\svws-holen → `"…\Verbindungsdateien holen.cmd" -Knopf`), keine Adminrechte; neuer Schalter `-Knopf` |
+| verteilung/Verbindungsdateien holen.cmd | `-Knopf`: Fenster schließt sich nach Erfolg nach 5 s, bei Fehler bleibt es offen |
+
+Getestet in Docker + eingebautem Browser: Anzeige Teilnehmer 5, Warnung auf /tln/3, grauer Knopf ohne Zuordnung; `svws-holen:holen` über die Windows-Shell startet das Skript und holt die Dateien (Testeintrag in HKCU danach wieder entfernt). Der eingebaute Browser der Claude-App gibt solche Adressen nicht an Windows weiter, der Klick in Edge/Chrome ist noch ungetestet.
+Am 28.11.2026 12:10 nach Klaus' Freigabe auf pve eingespielt (nur schild3-web.sh; Sicherung `/root/knopf-sicherung-20261128/`: alte schild3-web.sh, nginx+webroot-tgz). Alle Prüfungen OK; von Klaus' PC: /tln/1 zeigt Knopf und „Für diesen PC: Teilnehmer 1.“
+Nachtrag 28.11.2026 12:20 (auf pve eingespielt): Hinweistext unter dem Knopf, Link „Dateien als ZIP herunterladen“ und Zeile „Ports nicht vertauschen …“ auf Klaus' Wunsch aus der SchILD3-Karte entfernt. Vorherige Fassung: `/root/knopf-sicherung-20261128/schild3-web.sh.mit-hinweistext`.
+Nachtrag 28.11.2026 12:30 (auf pve eingespielt): Knöpfe „← Zurück“ (oben und unten) und „Startseite“ aus tln.html entfernt, gilt auch für die Auswahlseite /tln/. Vorherige Fassung: `/root/knopf-sicherung-20261128/schild3-web.sh.mit-zurueck-knoepfen`.
