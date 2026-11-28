@@ -1,0 +1,91 @@
+# SVWS-Schulungsserver (Proxmox, Container)
+
+Skripte für eine SVWS/SchILD3-Schulungsumgebung auf einem Proxmox-Server: Jeder Teilnehmer bekommt einen eigenen Container
+mit SVWS-Server, MariaDB, Konferenzübersicht und WeNoM, dazu eine Startseite (Port 80) und eine Admin-Oberfläche (Port 8450).
+
+| Ordner | Wofür |
+|---|---|
+| `svwsadh/` | **Echter Schulungsserver** `svwsadh` (10.30.2.2) im Schulungsraum, Standard für `install.sh` |
+| `pve-test/` | Testserver `pve` (192.168.178.12), Stand vom 27.11.2026 |
+| `backups/` | Schul-Datenbanken (Testdaten), die in die Vorlage importiert werden |
+| `install.sh` | Installiert eine der beiden Fassungen auf einem Proxmox-Host |
+
+## Installation auf svwsadh
+
+Auf dem Proxmox-Host als `root` (Shell per SSH oder Proxmox → svwsadh → Shell):
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/klakoe555/svws-schulungsserver/main/install.sh | bash
+```
+
+Das Skript
+
+1. lädt das Repository herunter und kopiert `svwsadh/` nach `/root/schulung`, die Datenbanken nach `/root/schulung/backups`,
+2. erzeugt zufällige Passwörter (Container-root, MariaDB-root, Keystore) und trägt sie in `/root/schulung/schulung.conf` ein (nur für root lesbar),
+3. übernimmt den DNS-Server des Hosts, prüft `SERVER_IP` und `SERVER_NAME` gegen den Host und fragt bei Abweichung nach,
+4. führt `pruefen.sh` aus (ändert nichts) und fragt dann, ob die Einrichtung starten soll.
+
+Die Einrichtung (ca. 20 Minuten, braucht Internet) läuft so ab:
+`netz-einrichten.sh` → `vorlage-erstellen.sh` → `backups-importieren.sh` → `vorlage-abschliessen.sh` → `teilnehmer-erstellen.sh alle` → `schild3-web.sh` → `admin/admin-installieren.sh`.
+Ist ein Schritt fehlgeschlagen, kann man nach der Korrektur `bash /root/schulung/install.sh --einrichten` erneut starten. Fertige Schritte werden übersprungen.
+
+Ohne Rückfrage direkt einrichten:
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/klakoe555/svws-schulungsserver/main/install.sh | bash -s -- --einrichten
+```
+
+Ohne Internet auf dem Server: Das Repository als ZIP herunterladen (GitHub → Code → Download ZIP), mit WinSCP/FileZilla auf den Server kopieren, entpacken und `bash svws-schulungsserver-main/install.sh` aufrufen. Für den Bau der Vorlage braucht der Server trotzdem Internet (Debian-Pakete, SVWS von GitHub).
+
+### Optionen von install.sh
+
+| Option | Wirkung |
+|---|---|
+| `--variante svwsadh\|pve-test` | welche Fassung (Standard `svwsadh`) |
+| `--ziel ORDNER` | Zielordner (Standard `/root/schulung`) |
+| `--einrichten` | nach dem Kopieren ohne Rückfrage komplett einrichten |
+| `--nur-dateien` | nur kopieren und prüfen |
+| `--neue-konfig` | vorhandene `schulung.conf` durch die aus dem Repository ersetzen (Passwörter und DNS werden übernommen, alte Datei: `schulung.conf.alt`) |
+| `--ohne-backups` | Datenbanken nicht kopieren |
+| `-y` | keine Rückfragen |
+
+### Aktualisieren
+
+Den gleichen Befehl noch einmal ausführen. Vorher wird `/root/schulung` (ohne `backups/`) nach `/root/schulung-sicherung-<Datum>.tgz` gesichert.
+`schulung.conf`, `pc-zuordnung.conf`, `svws-keystore`, `SVWS-Schulung.cer` und vorhandene Datenbanken bleiben unverändert.
+Die neue `schulung.conf` aus dem Repository liegt daneben als `schulung.conf.repo`. Fehlen in der vorhandenen Datei neue Einträge, meldet das Skript das.
+Laufende Container werden beim Aktualisieren nicht angefasst.
+
+## Unterschiede svwsadh ↔ pve-test
+
+| Einstellung | pve-test | svwsadh |
+|---|---|---|
+| `SERVER_NAME` / `SERVER_IP` | pve / 192.168.178.12 | svwsadh / 10.30.2.2 |
+| internes Container-Netz | 10.10.10.0/24 (mit den alten Containern 200/201 geteilt, `NETZ_VORHANDEN=ja`) | **172.31.10.0/24**, wird neu angelegt (`NETZ_VORHANDEN=nein`) |
+| Container-IPs | 10.10.10.101–120, Vorlage .200 | 172.31.10.101–120, Vorlage .200 |
+| `GESCHUETZTE_IDS` | 200 201 202 203 | leer (keine fremden Gäste) |
+| `DNS` | 1.1.1.1 | DNS des Hosts (Schul-DNS), von install.sh eingetragen |
+| `ADMIN_NETZ` | 192.168.0.0/16 | Lehrer-PC 10.10.207.1 und 10.30.2.0/24 |
+| PC-Zuordnung | Testeintrag 192.168.178.27 = Tln 1 (nur auf pve) | 10.10.207.2–16 = Teilnehmer 1–15 |
+
+Gleich bleiben: Container-IDs (Vorlage 9000, Teilnehmer 101–120), Ports (SVWS 8400+n, MariaDB 3400+n, Konferenz 8500+n, WeNoM 8600+n), Software-Versionen.
+Die Änderungen an den Skripten selbst stehen in [svwsadh/AENDERUNGEN-svwsadh.md](svwsadh/AENDERUNGEN-svwsadh.md).
+
+## Netz im Schulungsraum
+
+- Teilnehmer-PCs: 10.10.207.2–16 (= Teilnehmer 1–15), Lehrer-PC 10.10.207.1. Server: 10.30.2.2.
+- Zwischen 10.10.207.0/24 und 10.30.2.2 müssen diese TCP-Ports offen sein: **80** (Startseite), **8401–8420** (SVWS/SchILD3), **3401–3420** (MariaDB), **8501–8520** (Konferenzübersicht), **8601–8620** (WeNoM), **8450** (Admin-Oberfläche) und **8006** (Proxmox), beide nur vom Lehrer-PC.
+- Die persönliche Startseite je PC (`/start`) funktioniert nur, wenn der Server die echten PC-Adressen sieht. Zwischen Schulungsraum und Server darf also kein NAT liegen.
+
+## Nach der Einrichtung
+
+- **Zertifikat:** `vorlage-erstellen.sh` erzeugt ein neues Zertifikat für `svwsadh` und `10.30.2.2`. Die Datei `/root/schulung/SVWS-Schulung.cer` muss auf jedem Teilnehmer-PC als vertrauenswürdige Stammzertifizierungsstelle importiert werden. Sie steht auch auf der Startseite zum Herunterladen. Das Zertifikat vom Testserver pve gilt dort nicht.
+- **SchILD3-Verbindungsdateien:** `./verbindungsdateien-erstellen.sh` oder per Knopf in der Admin-Oberfläche.
+- **Admin-Oberfläche:** `https://10.30.2.2:8450/`, Anmeldung mit dem Proxmox-Benutzer `root`.
+
+## Sicherheit
+
+- Das Repository ist öffentlich. Container-root-, MariaDB-root- und Keystore-Passwort stehen deshalb **nicht** im Repository. `install.sh` erzeugt sie auf dem Server (`/root/schulung/schulung.conf`, Rechte 600).
+- `SCHEMA_PASSWORT` (Schema-Benutzer `svwsschulung`) steht im Repository. Es wird den Teilnehmern ohnehin mitgeteilt und ist fest mit `SCHILD_PASSWORT_CON` (verschlüsselte Zeile für die SchILD3-Verbindungsdateien) verknüpft.
+- Die Datenbanken in `backups/` enthalten nur Testdaten.
+- Die Skripte löschen nur Container mit dem Vermerk `SVWS-Schulung` in der Beschreibung, nie IDs aus `GESCHUETZTE_IDS`.

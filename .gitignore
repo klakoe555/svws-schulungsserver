@@ -1,0 +1,10 @@
+__pycache__/
+*.pyc
+*.con
+*.cer
+*.crt
+*.pem
+*.key
+svws-keystore
+schulung.conf.alt
+schulung.conf.repo

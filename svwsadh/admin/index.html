@@ -1,0 +1,184 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>SVWS-Schulung · Verwaltung</title>
+<link rel="stylesheet" href="/app.css">
+<script src="/app.js" defer></script>
+</head>
+<body>
+<header>
+  <h1>SVWS-Schulung <span>Verwaltung</span></h1>
+  <div id="kopf-rechts" hidden>
+    <span id="host-info"></span>
+    <span id="benutzer"></span>
+    <button id="abmelden" class="leise">Abmelden</button>
+  </div>
+</header>
+
+<main id="login" hidden>
+  <form id="login-form" class="karte schmal">
+    <h2>Anmelden</h2>
+    <p class="hinweis">Mit dem Proxmox-Benutzer, wie unter Port 8006.</p>
+    <label>Benutzer <input id="l-benutzer" autocomplete="username" value="root" required></label>
+    <label>Passwort <input id="l-passwort" type="password" autocomplete="current-password" required></label>
+    <button type="submit" class="haupt">Anmelden</button>
+    <p id="login-fehler" class="fehler" hidden></p>
+  </form>
+</main>
+
+<main id="app" hidden>
+  <nav class="reiter" role="tablist" aria-label="Bereiche">
+    <button role="tab" data-reiter="container">Container</button>
+    <button role="tab" data-reiter="vorlage">Vorlage</button>
+    <button role="tab" data-reiter="server">Server</button>
+    <button role="tab" data-reiter="startseiten">Startseiten</button>
+  </nav>
+
+  <div class="reiter-inhalt" data-inhalt="container" role="tabpanel">
+  <section class="karte">
+    <div class="titelzeile">
+      <h2>Teilnehmer</h2>
+      <span id="zusammenfassung" class="hinweis"></span>
+      <span id="stand" class="hinweis"></span>
+    </div>
+    <div class="werkzeug">
+      <span class="hinweis">Auswahl (<b id="anz-auswahl">0</b>):</span>
+      <button data-auswahl="alle" class="leise">alle</button>
+      <button data-auswahl="keine" class="leise">keine</button>
+      <span class="trenner"></span>
+      <button data-sammel="tn_start">Starten</button>
+      <button data-sammel="tn_stop">Stoppen</button>
+      <button data-sammel="tn_neustart">Neu starten</button>
+      <button data-sammel="tn_anlegen">Anlegen</button>
+      <button data-sammel="tn_konferenz" title="Konferenzuebersicht (Version aus den Modul-Einstellungen) in die ausgewaehlten laufenden Teilnehmer einspielen">Konferenz einspielen</button>
+      <button data-sammel="tn_wenom" title="WeNoM (Version = SVWS) in die ausgewaehlten laufenden Teilnehmer einspielen">WeNoM einspielen</button>
+      <button data-sammel="tn_zuruecksetzen" class="warn">Zurücksetzen</button>
+      <button data-sammel="tn_loeschen" class="gefahr">Löschen</button>
+    </div>
+    <div class="tabelle-rahmen">
+      <table id="tabelle">
+        <thead><tr>
+          <th><input type="checkbox" id="alle-haken" aria-label="alle auswählen"></th>
+          <th>TN</th><th>Container</th><th>Zustand</th><th>SVWS</th><th>IP</th>
+          <th>SchILD3 / Browser</th><th>MariaDB</th><th>Konferenz</th><th>WeNoM</th><th>RAM</th><th>Aktionen</th>
+        </tr></thead>
+        <tbody></tbody>
+      </table>
+    </div>
+  </section>
+  </div>
+
+  <div class="reiter-inhalt" data-inhalt="vorlage" role="tabpanel">
+  <section class="karte">
+    <h2>Vorlage und SVWS-Update</h2>
+    <p class="hinweis" id="vorlage-kopf"></p>
+    <h3>Neue SVWS-Version einspielen</h3>
+    <div class="knoepfe">
+      <input id="version" placeholder="z. B. 1.5.2" size="10" aria-label="neue SVWS-Version" inputmode="decimal">
+      <button data-param="version_pruefen">Version prüfen</button>
+      <button data-param="vorlage_aktualisieren" class="warn">Vorlage aktualisieren …</button>
+    </div>
+    <p class="hinweis">„Vorlage aktualisieren“ prüft die Version, sichert die alte Vorlage, löscht alle Teilnehmer, baut die Vorlage neu, importiert die Backups und legt die Teilnehmer wieder an (ca. 15 Minuten). Bei einem Fehler bricht es ab.</p>
+    <h3>Module der Vorlage</h3>
+    <p class="hinweis" id="module-stand"></p>
+    <div class="modul-zeile">
+      <span class="modul-name">Konferenzübersicht</span>
+      <span id="modul-konf-wert" class="mono"></span>
+      <input id="konf-version" placeholder="z. B. 1.0.2" size="10" aria-label="Version der Konferenzübersicht" inputmode="decimal">
+      <button data-modul="konferenz_pruefen">Prüfen</button>
+      <button data-modul="module_konferenz">Übernehmen</button>
+      <button data-aktion="module_konferenz_aus" class="leise" id="konf-aus">abwählen</button>
+    </div>
+    <div class="modul-zeile">
+      <span class="modul-name">WeNoM</span>
+      <span id="modul-wenom-wert" class="mono"></span>
+      <button data-aktion="module_wenom_ja" id="wenom-ja">mitinstallieren</button>
+      <button data-aktion="module_wenom_nein" class="leise" id="wenom-nein">abwählen</button>
+    </div>
+    <p class="hinweis">Die Auswahl steht in schulung.conf und wirkt beim nächsten „Vorlage aktualisieren“ oder „Vorlage bauen“. Neue Teilnehmer bekommen die Module beim Anlegen auch dann, wenn die Vorlage sie noch nicht enthält. Laufende Teilnehmer: im Reiter „Container“ auswählen → „Konferenz einspielen“ / „WeNoM einspielen“. Teilnehmer n erreicht die Konferenzübersicht unter Port 8500+n, WeNoM unter 8600+n. Die Kopie von schulung.conf auf dem PC bitte ebenso anpassen.</p>
+    <h3>Sicherungen der Vorlage</h3>
+    <div class="knoepfe"><button data-aktion="vorlage_sichern">Vorlage jetzt sichern</button></div>
+    <table id="sicherungen" class="sicherungen"><tbody></tbody></table>
+    <details>
+      <summary class="hinweis">Einzelschritte (Neubau von Hand)</summary>
+      <p class="hinweis">Reihenfolge: Alles löschen → Vorlage bauen (ca. 4 Min.) → sqlite-Backups importieren (ca. 7 Min.) → Vorlage abschließen → Teilnehmer anlegen.</p>
+      <div class="knoepfe">
+        <button data-aktion="vorlage_erstellen">Vorlage bauen</button>
+        <button data-aktion="backups_importieren">sqlite-Backups importieren</button>
+        <button data-aktion="vorlage_abschliessen">Vorlage abschließen</button>
+      </div>
+    </details>
+  </section>
+  </div>
+
+  <div class="reiter-inhalt" data-inhalt="server" role="tabpanel">
+  <section class="karte">
+    <h2>Server</h2>
+    <div class="knoepfe">
+      <button data-aktion="status">Status (status.sh)</button>
+      <button data-aktion="pruefen">Prüfung (pruefen.sh)</button>
+      <button data-aktion="netz" id="netz-knopf">Netz prüfen</button>
+      <button data-aktion="alles_loeschen" class="gefahr">Alles löschen …</button>
+    </div>
+    <h3>SchILD3-Verbindungsdateien</h3>
+    <p class="hinweis">Eine .con-Datei je Teilnehmer und Datenbank (Ports 34xx/84xx, Benutzer svwsschulung, Kennwort schon eingetragen). Die Teilnehmer kopieren sie nach C:\SVWS-Arbeitsverzeichnis\Connection-Files\.</p>
+    <div class="knoepfe">
+      <button data-aktion="verbindungsdateien">Verbindungsdateien neu erstellen</button>
+      <a id="vd-link" class="knopf-link" href="/api/download" hidden>Alle als ZIP herunterladen</a>
+    </div>
+    <p class="hinweis" id="vd-stand"></p>
+    <p class="hinweis" id="schutz-info"></p>
+  </section>
+  </div>
+
+  <div class="reiter-inhalt zwei" data-inhalt="startseiten" role="tabpanel">
+  <section class="karte">
+    <h2>Startseiten (Port 80)</h2>
+    <p class="hinweis">Hauptseite mit den Fortbildungen S1, R1, R2 und eine Infoseite je Teilnehmer (/tln/n). „Startseite neu erzeugen“ schreibt die Seiten mit der aktuellen Teilnehmerzahl, den Ports und Datenbanken neu (schild3-web.sh, nginx wird neu geladen).</p>
+    <div class="knoepfe">
+      <a class="knopf-link" id="link-haupt" href="/" target="_blank" rel="noopener">Hauptseite öffnen</a>
+      <a class="knopf-link" id="link-tln" href="/" target="_blank" rel="noopener">Teilnehmer-Auswahl öffnen</a>
+      <button data-aktion="web">Startseite neu erzeugen</button>
+    </div>
+  </section>
+  <section class="karte">
+    <h2>Persönliche Startseite je PC</h2>
+    <p class="hinweis">Ein hier eingetragener PC landet unter <span class="mono" id="pc-start-url">http://Server/start</span> direkt auf seiner Seite /tln/n. Unbekannte PCs bekommen die normale Auswahl. Bequemlichkeit, kein Zugriffsschutz: /tln/n von Hand eingetippt geht weiterhin. Die Hauptseite bleibt für alle unter /index.html erreichbar.</p>
+    <label class="haken"><input type="checkbox" id="pc-umleiten"> Auch die Hauptadresse <span class="mono" id="pc-root-url">http://Server/</span> leitet eingetragene PCs weiter</label>
+    <div class="knoepfe">
+      <input id="pc-schema-ip" placeholder="IP von Tln 1, z. B. 10.10.207.2" size="30" aria-label="IP-Adresse des PCs von Teilnehmer 1">
+      <button id="pc-schema" class="leise" title="Erste IP = Teilnehmer 1, nächste = Teilnehmer 2 … (ersetzt die Liste unten)">Fortlaufend füllen</button>
+      <button id="pc-neu" class="leise">Zeile hinzufügen</button>
+      <button id="pc-ich" class="leise">Diesen PC hinzufügen</button>
+    </div>
+    <table id="pc-tabelle" class="sicherungen"><tbody></tbody></table>
+    <div class="knoepfe"><button id="pc-speichern" class="haupt">Speichern und anwenden</button> <span class="hinweis" id="pc-stand"></span></div>
+  </section>
+  </div>
+
+  <section class="karte">
+    <div class="titelzeile">
+      <h2>Protokoll <span id="log-titel" class="hinweis"></span></h2>
+      <select id="auftrag-wahl" aria-label="früherer Auftrag"></select>
+    </div>
+    <pre id="ausgabe">Noch kein Auftrag gewählt. Jede Aktion erscheint hier mit ihrer Ausgabe.</pre>
+  </section>
+</main>
+
+<dialog id="dlg">
+  <form method="dialog">
+    <h2 id="dlg-titel"></h2>
+    <p id="dlg-text"></p>
+    <label id="dlg-wort-label" hidden>Zum Bestätigen <b id="dlg-wort-text"></b> eintippen: <input id="dlg-wort" autocomplete="off"></label>
+    <div class="knoepfe rechts">
+      <button value="nein" class="leise">Abbrechen</button>
+      <button value="ja" id="dlg-ok" class="gefahr">Ausführen</button>
+    </div>
+  </form>
+</dialog>
+<div id="meldung" hidden></div>
+</body>
+</html>

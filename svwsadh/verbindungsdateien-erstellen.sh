@@ -1,0 +1,54 @@
+#!/bin/bash
+# Erstellt die SchILD3-Verbindungsdateien (*.con) fuer alle Teilnehmer und alle Datenbanken neu.
+# Ergebnis: ./verbindungsdateien/Tln_NN/<schema>_Tln_NN.con  und  ./verbindungsdateien/verbindungsdateien.zip
+# Die Teilnehmer kopieren ihre Dateien nach C:\SVWS-Arbeitsverzeichnis\Connection-Files\
+#
+# Das Kennwort steht in den .con-Dateien verschluesselt. SchILD3 verschluesselt es selbst; das verschluesselte
+# Kennwort wird deshalb einmal aus einer mit SchILD3 erzeugten Datei uebernommen (SCHILD_PASSWORT_CON in schulung.conf).
+# Fehlt es, bleibt das Kennwort leer und muss in SchILD3 eingetragen werden.
+source "$(dirname "$0")/lib.sh"
+ZIEL="$SKRIPT_DIR/verbindungsdateien"
+PW="${SCHILD_PASSWORT_CON:-}"
+[[ "$PW" =~ ^[A-Za-z0-9+/=]*$ ]] || fehler "SCHILD_PASSWORT_CON in schulung.conf enthaelt ungueltige Zeichen."
+
+shopt -s nullglob
+SCHEMATA=()
+for f in "$SKRIPT_DIR"/backups/*.sqlite; do
+  SCHEMATA+=("$(basename "$f" .sqlite | sed -E 's/_[0-9]{8}_[0-9]{4,6}$//' | tr 'A-Z' 'a-z' | tr -c 'a-z0-9_\n' '_')")
+done
+[ ${#SCHEMATA[@]} -gt 0 ] || fehler "Keine Datenbanken (backups/*.sqlite) gefunden."
+
+rm -rf "$ZIEL"; mkdir -p "$ZIEL"
+for n in $(seq 1 "$ANZAHL"); do
+  nn=$(printf '%02d' "$n"); dir="$ZIEL/Tln_$nn"; mkdir -p "$dir"
+  for s in "${SCHEMATA[@]}"; do
+    printf '%s\r\n' "[SchILDconnection]" "ProviderName=MYSQL" "ProviderType=MARIADB" \
+      "Server=$SERVER_IP" "Port=$(tn_db_port "$n")" "Database=$s" "Username=$SCHEMA_BENUTZER" \
+      "Password=$PW" "SVWSServerURL=$SERVER_IP:$(tn_svws_port "$n")" > "$dir/${s}_Tln_$nn.con"
+  done
+done
+cat > "$ZIEL/LIESMICH.txt" <<EOF
+SchILD3-Verbindungsdateien der SVWS-Schulung (erstellt $(date '+%d.%m.%Y %H:%M'))
+
+Teilnehmer n: Ordner Tln_nn, Datenbank-Port $DB_PORT_BASIS+n, SVWS-Port $SVWS_PORT_BASIS+n, Server $SERVER_IP
+Benutzer: $SCHEMA_BENUTZER   Datenbanken: ${SCHEMATA[*]}
+
+Einrichtung am Teilnehmer-PC:
+1. Die Dateien aus dem eigenen Ordner Tln_nn nach C:\\SVWS-Arbeitsverzeichnis\\Connection-Files\\ kopieren.
+2. SchILD3 starten und die gewuenschte Verbindung (z. B. rs_02_2026_Tln_nn) auswaehlen.
+EOF
+sed -i 's/$/\r/' "$ZIEL/LIESMICH.txt"
+python3 - "$ZIEL" <<'PY'
+import os, sys, zipfile
+ziel = sys.argv[1]
+with zipfile.ZipFile(os.path.join(ziel, "verbindungsdateien.zip"), "w", zipfile.ZIP_DEFLATED) as z:
+    for wurzel, _, dateien in os.walk(ziel):
+        for d in sorted(dateien):
+            if d.endswith(".zip"): continue
+            pfad = os.path.join(wurzel, d)
+            z.write(pfad, os.path.relpath(pfad, ziel))
+PY
+log "${#SCHEMATA[@]} Datenbanken x $ANZAHL Teilnehmer = $(( ${#SCHEMATA[@]} * ANZAHL )) Dateien in $ZIEL"
+log "Datenbanken: ${SCHEMATA[*]}"
+[ -n "$PW" ] || log "HINWEIS: SCHILD_PASSWORT_CON fehlt in schulung.conf - Kennwort in den Dateien ist leer."
+log "Download: verbindungsdateien.zip"

@@ -1,0 +1,634 @@
+#!/usr/bin/env python3
+"""Admin-Oberflaeche der SVWS-Schulungsumgebung (Proxmox, Container-Variante).
+
+Laeuft als root nur auf 127.0.0.1 und wird von nginx per HTTPS weitergereicht.
+Anmeldung mit einem Proxmox-Benutzer (Pruefung durch die Proxmox-API).
+Es gibt keine freie Befehlseingabe: nur die Aktionen aus AKTIONEN mit geprueften Teilnehmernummern.
+Alle Aenderungen laufen ueber die Schulungsskripte, damit die Loeschsperre (MARKER, GESCHUETZTE_IDS) greift.
+Nur Python-Standardbibliothek.
+"""
+import json, os, re, secrets, ssl, subprocess, threading, time, glob, urllib.parse, urllib.request
+from concurrent.futures import ThreadPoolExecutor
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+
+HIER = os.path.dirname(os.path.abspath(__file__))
+SKRIPT_DIR = os.environ.get("SVWS_SKRIPT_DIR", os.path.dirname(HIER))
+LOG_DIR = os.environ.get("SVWS_ADMIN_LOGDIR", "/var/log/svws-admin")
+PORT = int(os.environ.get("SVWS_ADMIN_PORT", "8451"))
+BENUTZER = [b.strip() for b in os.environ.get("SVWS_ADMIN_BENUTZER", "root@pam").split(",") if b.strip()]
+PVE_API = os.environ.get("SVWS_PVE_API", "https://127.0.0.1:8006/api2/json")
+SITZUNG_MIN = int(os.environ.get("SVWS_ADMIN_SITZUNG_MIN", "120"))
+TESTMODUS = os.environ.get("SVWS_ADMIN_TEST") == "1"   # nur fuer Tests am PC: Login ohne Proxmox, Status ohne pct
+
+
+# ---------------------------------------------------------------- Konfiguration
+def lies_conf():
+    werte = {}
+    with open(os.path.join(SKRIPT_DIR, "schulung.conf"), encoding="utf-8") as f:
+        for zeile in f:
+            m = re.match(r'^\s*([A-Z_][A-Z0-9_]*)=("([^"]*)"|(\S*))', zeile)
+            if m:
+                werte[m.group(1)] = m.group(3) if m.group(3) is not None else m.group(4)
+    return werte
+
+
+def conf():
+    c = lies_conf()
+    return {
+        "anzahl": int(c.get("ANZAHL", "20")),
+        "erste_id": int(c.get("ERSTE_ID", "101")),
+        "vorlage_id": int(c.get("VORLAGE_ID", "9000")),
+        "prefix": c.get("NAME_PREFIX", "tn"),
+        "netz": c.get("NETZ_PREFIX", "10.10.10"),
+        "svws_basis": int(c.get("SVWS_PORT_BASIS", "8400")),
+        "db_basis": int(c.get("DB_PORT_BASIS", "3400")),
+        "server_ip": c.get("SERVER_IP", ""),
+        "marker": c.get("MARKER", "SVWS-Schulung"),
+        "geschuetzt": c.get("GESCHUETZTE_IDS", "").split(),
+        "netz_vorhanden": c.get("NETZ_VORHANDEN", "nein"),
+        "svws_version": c.get("SVWS_VERSION", "?"),
+        "konferenz_version": c.get("KONFERENZ_VERSION", ""),
+        "konf_basis": int(c.get("KONFERENZ_PORT_BASIS", "8500")),
+        "wenom": c.get("WENOM", "nein"),
+        "wenom_basis": int(c.get("WENOM_PORT_BASIS", "8600")),
+    }
+
+
+# ---------------------------------------------------------------- Status (nur lesend)
+def ct_conf_pfad(ctid):
+    treffer = glob.glob(f"/etc/pve/nodes/*/lxc/{ctid}.conf") + glob.glob(f"/etc/pve/nodes/*/qemu-server/{ctid}.conf")
+    return treffer[0] if treffer else None
+
+
+def hat_vermerk(pfad, marker):
+    """Beschreibung steht in der Container-Konfiguration als #-Zeilen vor dem ersten Abschnitt."""
+    if "/lxc/" not in pfad:
+        return False
+    with open(pfad, encoding="utf-8", errors="replace") as f:
+        for zeile in f:
+            if zeile.startswith("["):
+                break
+            if zeile.startswith("#") and marker in urllib.parse.unquote(zeile[1:]):
+                return True
+    return False
+
+
+def conf_werte(pfad):
+    """Hauptabschnitt der Container-Konfiguration als dict (ohne Snapshots)."""
+    w = {}
+    with open(pfad, encoding="utf-8", errors="replace") as f:
+        for zeile in f:
+            if zeile.startswith("["):
+                break
+            if ":" in zeile and not zeile.startswith("#"):
+                k, v = zeile.split(":", 1)
+                w[k.strip()] = v.strip()
+    return w
+
+
+def laeuft(ctid):
+    # Die cgroup eines Containers gibt es nur, solange er laeuft (sofort aktuell, anders als pvesh)
+    return os.path.isdir(f"/sys/fs/cgroup/lxc/{ctid}")
+
+
+def ram_mb(ctid):
+    try:
+        cur = int(open(f"/sys/fs/cgroup/lxc/{ctid}/memory.current").read())
+        datei = 0
+        for z in open(f"/sys/fs/cgroup/lxc/{ctid}/memory.stat"):
+            if z.startswith("file "):
+                datei = int(z.split()[1])
+        return max(0, (cur - datei) // 1048576)
+    except Exception:
+        return None
+
+
+def svws_bereit(ip):
+    ctx = ssl.create_default_context()
+    ctx.check_hostname = False
+    ctx.verify_mode = ssl.CERT_NONE
+    try:
+        urllib.request.urlopen(f"https://{ip}:8443/status/alive", timeout=3, context=ctx)
+        return True
+    except urllib.error.HTTPError:
+        return True
+    except Exception:
+        return False
+
+
+def modul_stand(ip):
+    """Zusatzmodule im Container: Konferenzuebersicht (Port 8444, Version aus /VERSION) und WeNoM (Port 8445)."""
+    ctx = ssl.create_default_context()
+    ctx.check_hostname = False
+    ctx.verify_mode = ssl.CERT_NONE
+    erg = {"konferenz": None, "wenom": False}
+    try:
+        with urllib.request.urlopen(f"https://{ip}:8444/VERSION", timeout=2, context=ctx) as r:
+            v = r.read(40).decode("ascii", "replace").strip()
+            erg["konferenz"] = v if re.fullmatch(r"\d+\.\d+\.\d+", v) else "?"
+    except Exception:
+        pass
+    try:
+        urllib.request.urlopen(f"https://{ip}:8445/", timeout=2, context=ctx)
+        erg["wenom"] = True
+    except urllib.error.HTTPError:
+        erg["wenom"] = True
+    except Exception:
+        pass
+    return erg
+
+
+def beschreibung(ctid):
+    """Beschreibung (Notiz) eines Containers, z. B. 'SVWS-Schulung Vorlage (..., Konferenz 1.0.1, WeNoM ja)'."""
+    pfad = ct_conf_pfad(ctid)
+    if not pfad:
+        return ""
+    teile = []
+    with open(pfad, encoding="utf-8", errors="replace") as f:
+        for zeile in f:
+            if zeile.startswith("["):
+                break
+            if zeile.startswith("#"):
+                teile.append(urllib.parse.unquote(zeile[1:]).strip())
+    return " ".join(teile)
+
+
+def gast_status(ctid, c):
+    pfad = ct_conf_pfad(ctid)
+    if TESTMODUS:
+        return {"zustand": "running" if ctid % 3 else "stopped", "ram": 640, "maxram": 2560, "schulung": True}
+    if not pfad:
+        return {"zustand": "fehlt", "schulung": False}
+    if str(ctid) in c["geschuetzt"] or not hat_vermerk(pfad, c["marker"]):
+        return {"zustand": "fremd", "schulung": False}
+    w = conf_werte(pfad)
+    st = "running" if laeuft(ctid) else "stopped"
+    d = {"zustand": st, "schulung": True, "template": w.get("template") == "1",
+         "maxram": int(w["memory"]) if w.get("memory", "").isdigit() else None, "ram": None}
+    if st == "running":
+        d["ram"] = ram_mb(ctid)
+    return d
+
+
+def status_gesamt():
+    c = conf()
+    zeilen = []
+    for n in range(1, c["anzahl"] + 1):
+        ctid = c["erste_id"] + n - 1
+        z = {"n": n, "id": ctid, "name": f"{c['prefix']}{n:02d}", "ip": f"{c['netz']}.{100 + n}",
+             "svws_port": c["svws_basis"] + n, "db_port": c["db_basis"] + n,
+             "konf_port": c["konf_basis"] + n, "wenom_port": c["wenom_basis"] + n}
+        z.update(gast_status(ctid, c))
+        zeilen.append(z)
+    with ThreadPoolExecutor(max_workers=10) as ex:
+        laufend = [z for z in zeilen if z["zustand"] == "running"]
+        for z, ok in zip(laufend, ex.map(lambda z: (not TESTMODUS) and svws_bereit(z["ip"]), laufend)):
+            z["svws"] = ok
+        for z, m in zip(laufend, ex.map(lambda z: {"konferenz": "1.0.1", "wenom": True} if TESTMODUS else modul_stand(z["ip"]), laufend)):
+            z["module"] = m
+    v = {"id": c["vorlage_id"], "ip": f"{c['netz']}.200"}
+    v.update(gast_status(c["vorlage_id"], c))
+    v["beschreibung"] = "" if TESTMODUS else beschreibung(c["vorlage_id"])
+    host = {}
+    try:
+        mem = dict(re.findall(r"^(\w+):\s+(\d+)", open("/proc/meminfo").read(), re.M))
+        host["ram_gesamt"] = int(mem["MemTotal"]) // 1024
+        host["ram_frei"] = int(mem["MemAvailable"]) // 1024
+        host["last"] = open("/proc/loadavg").read().split()[0]
+        sv = os.statvfs("/")
+        host["root_frei_gb"] = round(sv.f_bavail * sv.f_frsize / 1e9, 1)
+    except Exception:
+        pass
+    return {"teilnehmer": zeilen, "vorlage": v, "host": host, "server_ip": c["server_ip"],
+            "anzahl": c["anzahl"], "geschuetzt": c["geschuetzt"], "netz_vorhanden": c["netz_vorhanden"],
+            "auftrag": AUFTRAEGE.laufend_id(), "verbindungsdateien": vd_stand(),
+            "svws_version": c["svws_version"],
+            "module": {"konferenz_version": c["konferenz_version"], "wenom": c["wenom"]},
+            "sicherungen": sicherungen(c["vorlage_id"]), "zeit": time.strftime("%H:%M:%S")}
+
+
+DUMP_DIR = "/var/lib/vz/dump"
+
+
+def sicherungen(vorlage_id):
+    """Sicherungen der Vorlage, neueste zuerst."""
+    liste = []
+    for pfad in glob.glob(os.path.join(DUMP_DIR, f"vzdump-lxc-{vorlage_id}-*.tar.zst")):
+        notiz = ""
+        try:
+            notiz = open(pfad + ".notes", encoding="utf-8", errors="replace").read().strip()
+        except OSError:
+            pass
+        st = os.stat(pfad)
+        liste.append({"datei": os.path.basename(pfad), "mb": st.st_size // 1048576, "zeit": st.st_mtime,
+                      "datum": time.strftime("%d.%m.%Y %H:%M", time.localtime(st.st_mtime)), "notiz": notiz})
+    return sorted(liste, key=lambda x: -x["zeit"])
+
+
+def vd_stand():
+    pfad = os.path.join(SKRIPT_DIR, "verbindungsdateien", "verbindungsdateien.zip")
+    return time.strftime("%d.%m.%Y %H:%M", time.localtime(os.path.getmtime(pfad))) if os.path.exists(pfad) else None
+
+
+def vd_zip(tn):
+    """ZIP aller Verbindungsdateien (tn=None) oder nur eines Teilnehmers, im Speicher gebaut."""
+    import io, zipfile
+    basis = os.path.join(SKRIPT_DIR, "verbindungsdateien")
+    if tn is None:
+        pfad = os.path.join(basis, "verbindungsdateien.zip")
+        return open(pfad, "rb").read() if os.path.exists(pfad) else None
+    ordner = os.path.join(basis, f"Tln_{tn:02d}")
+    if not os.path.isdir(ordner):
+        return None
+    puffer = io.BytesIO()
+    with zipfile.ZipFile(puffer, "w", zipfile.ZIP_DEFLATED) as z:
+        for d in sorted(os.listdir(ordner)):
+            if d.endswith(".con"):
+                z.write(os.path.join(ordner, d), d)
+        liesmich = os.path.join(basis, "LIESMICH.txt")
+        if os.path.exists(liesmich):
+            z.write(liesmich, "LIESMICH.txt")
+    return puffer.getvalue()
+
+
+# ---------------------------------------------------------------- PC-Zuordnung (persoenliche Startseite je PC)
+PC_DATEI = os.path.join(SKRIPT_DIR, "pc-zuordnung.conf")
+PC_KOPF = ("# Zuordnung Teilnehmer-PC -> persoenliche Startseite /tln/n (gepflegt mit pc-zuordnung.sh oder in der Admin-Oberflaeche)\n"
+           "# Bequemlichkeit, kein Zugriffsschutz: /tln/n von Hand eingetippt geht weiterhin.\n"
+           "# STARTSEITE_UMLEITEN=ja: auch http://<Server>/ leitet zugeordnete PCs weiter; nein: nur http://<Server>/start\n")
+
+
+def ip_ok(ip):
+    teile = ip.split(".")
+    return len(teile) == 4 and all(t.isdigit() and len(t) <= 3 and int(t) <= 255 and str(int(t)) == t for t in teile)
+
+
+def pc_zuordnung_lesen():
+    umleiten, eintraege, gesehen = True, [], set()
+    if os.path.exists(PC_DATEI):
+        for zeile in open(PC_DATEI, encoding="utf-8"):
+            zeile = zeile.split("#", 1)[0].strip()
+            if not zeile:
+                continue
+            if zeile.startswith("STARTSEITE_UMLEITEN="):
+                umleiten = zeile.split("=", 1)[1].strip() != "nein"
+                continue
+            t = zeile.split()
+            if len(t) >= 2 and ip_ok(t[0]) and t[1].isdigit() and 1 <= int(t[1]) <= 20 and t[0] not in gesehen:
+                gesehen.add(t[0])
+                eintraege.append({"ip": t[0], "tn": int(t[1])})
+    eintraege.sort(key=lambda e: (e["tn"], [int(x) for x in e["ip"].split(".")]))
+    return {"umleiten": umleiten, "eintraege": eintraege}
+
+
+def pc_zuordnung_schreiben(umleiten, eintraege):
+    tmp = PC_DATEI + ".neu"
+    with open(tmp, "w", encoding="utf-8", newline="\n") as f:
+        f.write(PC_KOPF + f"STARTSEITE_UMLEITEN={'ja' if umleiten else 'nein'}\n# IP-Adresse des PCs   Teilnehmernummer\n")
+        for e in eintraege:
+            f.write(f"{e['ip']:<20} {e['tn']}\n")
+    os.replace(tmp, PC_DATEI)
+
+
+# ---------------------------------------------------------------- Aktionen (feste Liste)
+# bestaetigung: None = keine, "ja" = Rueckfrage, "LOESCHEN" = Wort eintippen
+# tn: ob Teilnehmernummern noetig sind
+AKTIONEN = {
+    "tn_start":        {"titel": "Starten",            "cmd": ["teilnehmer-steuern.sh", "start"],    "tn": True},
+    "tn_stop":         {"titel": "Stoppen",            "cmd": ["teilnehmer-steuern.sh", "stop"],     "tn": True},
+    "tn_neustart":     {"titel": "Neu starten",        "cmd": ["teilnehmer-steuern.sh", "neustart"], "tn": True},
+    "tn_log":          {"titel": "SVWS-Protokoll",     "cmd": ["teilnehmer-steuern.sh", "log"],      "tn": True},
+    "tn_anlegen":      {"titel": "Anlegen",            "cmd": ["teilnehmer-erstellen.sh"],           "tn": True},
+    "tn_zuruecksetzen": {"titel": "Zuruecksetzen",     "cmd": ["zuruecksetzen.sh"], "nach": ["-y"],  "tn": True, "bestaetigung": "ja"},
+    "tn_loeschen":     {"titel": "Loeschen",           "cmd": ["teilnehmer-steuern.sh", "loeschen"], "nach": ["-y"], "tn": True, "bestaetigung": "ja"},
+    "status":          {"titel": "Status (status.sh)", "cmd": ["status.sh"]},
+    "pruefen":         {"titel": "Pruefung (pruefen.sh)", "cmd": ["pruefen.sh"]},
+    "netz":            {"titel": "Netz pruefen/einrichten", "cmd": ["netz-einrichten.sh"], "bestaetigung": "ja"},
+    "web":             {"titel": "Startseite neu erzeugen", "cmd": ["schild3-web.sh"], "bestaetigung": "ja"},
+    "vorlage_erstellen": {"titel": "Vorlage bauen",    "cmd": ["vorlage-erstellen.sh"], "bestaetigung": "ja"},
+    "backups_importieren": {"titel": "sqlite-Backups importieren", "cmd": ["backups-importieren.sh"], "bestaetigung": "ja"},
+    "vorlage_abschliessen": {"titel": "Vorlage abschliessen", "cmd": ["vorlage-abschliessen.sh"], "bestaetigung": "ja"},
+    "verbindungsdateien": {"titel": "Verbindungsdateien erstellen", "cmd": ["verbindungsdateien-erstellen.sh"]},
+    "version_pruefen": {"titel": "Version pruefen",     "cmd": ["svws-version-pruefen.sh"], "param": "version"},
+    "vorlage_aktualisieren": {"titel": "Vorlage aktualisieren", "cmd": ["vorlage-aktualisieren.sh"], "param": "version", "nach": ["-y"], "bestaetigung": "UPDATE"},
+    "vorlage_sichern": {"titel": "Vorlage sichern",     "cmd": ["vorlage-sichern.sh"]},
+    "vorlage_wiederherstellen": {"titel": "Vorlage wiederherstellen", "cmd": ["vorlage-wiederherstellen.sh"], "param": "sicherung", "bestaetigung": "ja"},
+    "sicherung_loeschen": {"titel": "Sicherung loeschen", "cmd": ["vorlage-sicherung-loeschen.sh"], "param": "sicherung", "bestaetigung": "ja"},
+    "module_konferenz": {"titel": "Konferenzuebersicht fuer die Vorlage", "cmd": ["module-einstellen.sh", "konferenz"], "param": "version"},
+    "module_konferenz_aus": {"titel": "Konferenzuebersicht abwaehlen", "cmd": ["module-einstellen.sh", "konferenz", "aus"], "bestaetigung": "ja"},
+    "module_wenom_ja": {"titel": "WeNoM mitinstallieren", "cmd": ["module-einstellen.sh", "wenom", "ja"]},
+    "module_wenom_nein": {"titel": "WeNoM abwaehlen", "cmd": ["module-einstellen.sh", "wenom", "nein"], "bestaetigung": "ja"},
+    "konferenz_pruefen": {"titel": "Konferenz-Version pruefen", "cmd": ["konferenz-aktualisieren.sh", "pruefen"], "param": "version"},
+    "tn_konferenz":    {"titel": "Konferenzuebersicht einspielen", "cmd": ["konferenz-aktualisieren.sh"], "tn": True, "bestaetigung": "ja"},
+    "tn_wenom":        {"titel": "WeNoM einspielen", "cmd": ["wenom-aktualisieren.sh"], "tn": True, "bestaetigung": "ja"},
+    "pc_anwenden":     {"titel": "PC-Zuordnung anwenden", "cmd": ["pc-zuordnung.sh", "anwenden"]},
+    "alles_loeschen":  {"titel": "Alles loeschen",     "cmd": ["alles-loeschen.sh"], "stdin": "LOESCHEN\n", "bestaetigung": "LOESCHEN"},
+}
+
+
+class Auftraege:
+    def __init__(self):
+        self.lock = threading.Lock()
+        self.liste = []          # neueste zuletzt
+        self.laufend = None
+        os.makedirs(LOG_DIR, exist_ok=True)
+        idx = os.path.join(LOG_DIR, "auftraege.json")
+        if os.path.exists(idx):
+            try:
+                self.liste = json.load(open(idx, encoding="utf-8"))[-100:]
+                for a in self.liste:
+                    if a.get("ende") is None:
+                        a["ende"], a["rc"] = a["start"], -1
+            except Exception:
+                self.liste = []
+
+    def laufend_id(self):
+        return self.laufend["id"] if self.laufend else None
+
+    def speichern(self):
+        with open(os.path.join(LOG_DIR, "auftraege.json"), "w", encoding="utf-8") as f:
+            json.dump(self.liste[-100:], f, ensure_ascii=False)
+
+    def starten(self, aktion, tn, benutzer, param=None):
+        a = AKTIONEN[aktion]
+        args = list(a["cmd"]) + [str(n) for n in tn] + ([param] if param else []) + a.get("nach", [])
+        with self.lock:
+            if self.laufend:
+                return None, f"Es laeuft schon ein Auftrag ({self.laufend['titel']}). Bitte warten."
+            aid = time.strftime("%Y%m%d-%H%M%S") + "-" + secrets.token_hex(2)
+            eintrag = {"id": aid, "aktion": aktion, "titel": a["titel"] + (f" {param}" if param and a.get("param") == "version" else ""), "tn": tn, "benutzer": benutzer,
+                       "start": time.time(), "ende": None, "rc": None, "befehl": " ".join(args)}
+            self.liste.append(eintrag)
+            self.laufend = eintrag
+            self.speichern()
+        audit(f"START {aid} {benutzer} {eintrag['befehl']}")
+        threading.Thread(target=self._lauf, args=(eintrag, args, a.get("stdin")), daemon=True).start()
+        return eintrag, None
+
+    def _lauf(self, eintrag, args, stdin_text):
+        pfad = os.path.join(LOG_DIR, eintrag["id"] + ".log")
+        rc = -1
+        try:
+            with open(pfad, "w", encoding="utf-8") as log:
+                log.write(f"$ {eintrag['befehl']}\n")
+                log.flush()
+                umg = dict(os.environ, LANG="C.UTF-8", LC_ALL="C.UTF-8", TERM="dumb")
+                p = subprocess.Popen(["bash", os.path.join(SKRIPT_DIR, args[0])] + args[1:], cwd=SKRIPT_DIR,
+                                     stdin=subprocess.PIPE if stdin_text else subprocess.DEVNULL,
+                                     stdout=log, stderr=subprocess.STDOUT, env=umg, start_new_session=True)
+                if stdin_text:
+                    p.stdin.write(stdin_text.encode())
+                    p.stdin.close()
+                rc = p.wait()
+                log.write(f"\n--- beendet mit Code {rc} ---\n")
+        except Exception as e:
+            with open(pfad, "a", encoding="utf-8") as log:
+                log.write(f"\nFEHLER beim Start: {e}\n")
+        with self.lock:
+            eintrag["ende"], eintrag["rc"] = time.time(), rc
+            self.laufend = None
+            self.speichern()
+        audit(f"ENDE  {eintrag['id']} rc={rc}")
+
+    def ausgabe(self, aid, ab):
+        if not re.fullmatch(r"\d{8}-\d{6}-[0-9a-f]{4}", aid or ""):
+            return None
+        pfad = os.path.join(LOG_DIR, aid + ".log")
+        if not os.path.exists(pfad):
+            return None
+        with open(pfad, "rb") as f:
+            f.seek(max(0, ab))
+            daten = f.read(512 * 1024)
+        eintrag = next((a for a in self.liste if a["id"] == aid), {})
+        return {"text": daten.decode("utf-8", "replace"), "pos": max(0, ab) + len(daten),
+                "fertig": eintrag.get("ende") is not None, "rc": eintrag.get("rc")}
+
+
+def audit(text):
+    with open(os.path.join(LOG_DIR, "audit.log"), "a", encoding="utf-8") as f:
+        f.write(time.strftime("%Y-%m-%d %H:%M:%S ") + text + "\n")
+
+
+# ---------------------------------------------------------------- Anmeldung
+SITZUNGEN = {}       # token -> {benutzer, csrf, zuletzt}
+FEHLVERSUCHE = {}    # ip -> [zeitpunkte]
+SLOCK = threading.Lock()
+
+
+def proxmox_login(benutzer, passwort):
+    if TESTMODUS:
+        return passwort == "test"
+    ctx = ssl.create_default_context()
+    ctx.check_hostname = False
+    ctx.verify_mode = ssl.CERT_NONE
+    daten = urllib.parse.urlencode({"username": benutzer, "password": passwort}).encode()
+    try:
+        with urllib.request.urlopen(urllib.request.Request(PVE_API + "/access/ticket", data=daten),
+                                    timeout=15, context=ctx) as r:
+            antwort = json.load(r).get("data") or {}
+        if antwort.get("NeedTFA"):
+            return False
+        return bool(antwort.get("ticket")) and antwort.get("username") == benutzer
+    except Exception:
+        return False
+
+
+def zu_viele_versuche(ip):
+    jetzt = time.time()
+    with SLOCK:
+        v = [t for t in FEHLVERSUCHE.get(ip, []) if jetzt - t < 300]
+        FEHLVERSUCHE[ip] = v
+        return len(v) >= 5
+
+
+# ---------------------------------------------------------------- HTTP
+class Handler(BaseHTTPRequestHandler):
+    server_version = "svws-admin"
+    sys_version = ""
+
+    def log_message(self, fmt, *args):
+        pass
+
+    def client_ip(self):
+        return self.headers.get("X-Real-IP") or self.client_address[0]
+
+    def senden(self, code, daten, typ="application/json; charset=utf-8", extra=None):
+        roh = daten if isinstance(daten, bytes) else json.dumps(daten, ensure_ascii=False).encode()
+        self.send_response(code)
+        self.send_header("Content-Type", typ)
+        self.send_header("Content-Length", str(len(roh)))
+        self.send_header("Cache-Control", "no-store")
+        self.send_header("X-Frame-Options", "DENY")
+        self.send_header("X-Content-Type-Options", "nosniff")
+        self.send_header("Referrer-Policy", "no-referrer")
+        self.send_header("Content-Security-Policy", "default-src 'self'; script-src 'self'; style-src 'self'; frame-ancestors 'none'")
+        for k, v in (extra or {}).items():
+            self.send_header(k, v)
+        self.end_headers()
+        self.wfile.write(roh)
+
+    def sitzung(self):
+        m = re.search(r"(?:^|;\s*)svwsadmin=([A-Za-z0-9_-]{20,})", self.headers.get("Cookie", ""))
+        if not m:
+            return None
+        with SLOCK:
+            s = SITZUNGEN.get(m.group(1))
+            if not s:
+                return None
+            if time.time() - s["zuletzt"] > SITZUNG_MIN * 60:
+                del SITZUNGEN[m.group(1)]
+                return None
+            s["zuletzt"] = time.time()
+            s["token"] = m.group(1)
+            return s
+
+    def json_body(self):
+        laenge = int(self.headers.get("Content-Length") or 0)
+        if laenge > 10000:
+            raise ValueError("zu gross")
+        return json.loads(self.rfile.read(laenge) or b"{}")
+
+    def do_GET(self):
+        pfad = urllib.parse.urlparse(self.path)
+        if pfad.path in ("/", "/index.html"):
+            return self.senden(200, open(os.path.join(HIER, "index.html"), "rb").read(), "text/html; charset=utf-8")
+        if pfad.path in ("/app.js", "/app.css"):
+            typ = "application/javascript; charset=utf-8" if pfad.path.endswith(".js") else "text/css; charset=utf-8"
+            return self.senden(200, open(os.path.join(HIER, pfad.path[1:]), "rb").read(), typ)
+        s = self.sitzung()
+        if pfad.path == "/api/ich":
+            if not s:
+                return self.senden(401, {"fehler": "nicht angemeldet"})
+            return self.senden(200, {"benutzer": s["benutzer"], "csrf": s["csrf"],
+                                     "aktionen": {k: {"titel": v["titel"], "tn": v.get("tn", False),
+                                                      "bestaetigung": v.get("bestaetigung"), "param": v.get("param")} for k, v in AKTIONEN.items()}})
+        if not s:
+            return self.senden(401, {"fehler": "nicht angemeldet"})
+        if pfad.path == "/api/status":
+            return self.senden(200, status_gesamt())
+        if pfad.path == "/api/auftraege":
+            return self.senden(200, {"liste": list(reversed(AUFTRAEGE.liste[-50:])), "laufend": AUFTRAEGE.laufend_id()})
+        if pfad.path == "/api/ausgabe":
+            q = urllib.parse.parse_qs(pfad.query)
+            try:
+                ab = int(q.get("ab", ["0"])[0])
+            except ValueError:
+                ab = 0
+            r = AUFTRAEGE.ausgabe(q.get("id", [""])[0], ab)
+            return self.senden(200, r) if r else self.senden(404, {"fehler": "unbekannter Auftrag"})
+        if pfad.path == "/api/pc-zuordnung":
+            return self.senden(200, dict(pc_zuordnung_lesen(), ich_ip=self.client_ip(), anzahl=conf()["anzahl"]))
+        if pfad.path == "/api/download":
+            q = urllib.parse.parse_qs(pfad.query)
+            roh = q.get("tn", [""])[0]
+            tn = None
+            if roh:
+                if not roh.isdigit() or not 1 <= int(roh) <= conf()["anzahl"]:
+                    return self.senden(400, {"fehler": "ungueltige Teilnehmernummer"})
+                tn = int(roh)
+            daten = vd_zip(tn)
+            if daten is None:
+                return self.senden(404, {"fehler": "Noch keine Verbindungsdateien. Erst 'Verbindungsdateien erstellen' ausfuehren."})
+            name = "verbindungsdateien.zip" if tn is None else f"verbindungsdateien_Tln_{tn:02d}.zip"
+            audit(f"DOWNLOAD {s['benutzer']} {name}")
+            return self.senden(200, daten, "application/zip", {"Content-Disposition": f'attachment; filename="{name}"'})
+        self.senden(404, {"fehler": "nicht gefunden"})
+
+    def do_POST(self):
+        pfad = urllib.parse.urlparse(self.path).path
+        try:
+            body = self.json_body()
+        except Exception:
+            return self.senden(400, {"fehler": "ungueltige Anfrage"})
+        if pfad == "/api/login":
+            ip = self.client_ip()
+            if zu_viele_versuche(ip):
+                return self.senden(429, {"fehler": "Zu viele Fehlversuche. Bitte 5 Minuten warten."})
+            benutzer = str(body.get("benutzer", "")).strip()
+            if benutzer and "@" not in benutzer:
+                benutzer += "@pam"
+            if benutzer in BENUTZER and proxmox_login(benutzer, str(body.get("passwort", ""))):
+                token, csrf = secrets.token_urlsafe(32), secrets.token_urlsafe(24)
+                with SLOCK:
+                    SITZUNGEN[token] = {"benutzer": benutzer, "csrf": csrf, "zuletzt": time.time()}
+                audit(f"LOGIN {benutzer} von {ip}")
+                return self.senden(200, {"ok": True}, extra={
+                    "Set-Cookie": f"svwsadmin={token}; Path=/; HttpOnly; Secure; SameSite=Strict"})
+            with SLOCK:
+                FEHLVERSUCHE.setdefault(ip, []).append(time.time())
+            audit(f"LOGIN-FEHLER {benutzer!r} von {ip}")
+            time.sleep(1)
+            return self.senden(403, {"fehler": "Anmeldung fehlgeschlagen. Benutzer oder Passwort falsch."})
+
+        s = self.sitzung()
+        if not s:
+            return self.senden(401, {"fehler": "nicht angemeldet"})
+        if not secrets.compare_digest(self.headers.get("X-CSRF", ""), s["csrf"]):
+            return self.senden(403, {"fehler": "Sicherheitspruefung fehlgeschlagen. Seite neu laden."})
+        if pfad == "/api/logout":
+            with SLOCK:
+                SITZUNGEN.pop(s["token"], None)
+            return self.senden(200, {"ok": True}, extra={"Set-Cookie": "svwsadmin=; Path=/; Max-Age=0; HttpOnly; Secure; SameSite=Strict"})
+        if pfad == "/api/pc-zuordnung":
+            roh = body.get("eintraege")
+            if not isinstance(roh, list) or len(roh) > 60 or not isinstance(body.get("umleiten"), bool):
+                return self.senden(400, {"fehler": "ungueltige Anfrage"})
+            eintraege, gesehen = [], set()
+            for e in roh:
+                ip = str((e or {}).get("ip", "")).strip() if isinstance(e, dict) else ""
+                n = e.get("tn") if isinstance(e, dict) else None
+                if not ip_ok(ip):
+                    return self.senden(400, {"fehler": f"Ungueltige IP-Adresse: {ip or '(leer)'}"})
+                if not isinstance(n, int) or isinstance(n, bool) or not 1 <= n <= 20:
+                    return self.senden(400, {"fehler": f"Ungueltige Teilnehmernummer bei {ip} (1..20)."})
+                if ip in gesehen:
+                    return self.senden(400, {"fehler": f"{ip} steht doppelt in der Liste."})
+                gesehen.add(ip)
+                eintraege.append({"ip": ip, "tn": n})
+            eintraege.sort(key=lambda e: (e["tn"], [int(x) for x in e["ip"].split(".")]))
+            if AUFTRAEGE.laufend:
+                return self.senden(409, {"fehler": f"Es laeuft schon ein Auftrag ({AUFTRAEGE.laufend['titel']}). Bitte warten."})
+            pc_zuordnung_schreiben(body["umleiten"], eintraege)
+            audit(f"PC-ZUORDNUNG {s['benutzer']} {len(eintraege)} Eintraege, Startseite umleiten={body['umleiten']}")
+            eintrag, fehler = AUFTRAEGE.starten("pc_anwenden", [], s["benutzer"])
+            if fehler:
+                return self.senden(409, {"fehler": "Gespeichert, aber nicht angewendet: " + fehler})
+            return self.senden(200, {"auftrag": eintrag})
+        if pfad == "/api/aktion":
+            name = body.get("aktion")
+            if name not in AKTIONEN:
+                return self.senden(400, {"fehler": "unbekannte Aktion"})
+            a = AKTIONEN[name]
+            tn = []
+            if a.get("tn"):
+                anzahl = conf()["anzahl"]
+                roh = body.get("tn")
+                if not isinstance(roh, list) or not roh or len(roh) > anzahl:
+                    return self.senden(400, {"fehler": "Bitte mindestens einen Teilnehmer auswaehlen."})
+                for n in roh:
+                    if not isinstance(n, int) or isinstance(n, bool) or not 1 <= n <= anzahl:
+                        return self.senden(400, {"fehler": f"Ungueltige Teilnehmernummer (1..{anzahl})."})
+                tn = sorted(set(roh))
+            param = None
+            if a.get("param") == "version":
+                param = str(body.get("param", ""))
+                if not re.fullmatch(r"\d{1,3}\.\d{1,3}\.\d{1,4}", param):
+                    return self.senden(400, {"fehler": "Version bitte im Format 1.2.3 angeben."})
+            elif a.get("param") == "sicherung":
+                param = str(body.get("param", ""))
+                if param not in [x["datei"] for x in sicherungen(conf()["vorlage_id"])]:
+                    return self.senden(400, {"fehler": "Unbekannte Sicherung."})
+            if a.get("bestaetigung") and body.get("bestaetigung") != a["bestaetigung"]:
+                return self.senden(400, {"fehler": "Bestaetigung fehlt."})
+            eintrag, fehler = AUFTRAEGE.starten(name, tn, s["benutzer"], param)
+            if fehler:
+                return self.senden(409, {"fehler": fehler})
+            return self.senden(200, {"auftrag": eintrag})
+        self.senden(404, {"fehler": "nicht gefunden"})
+
+
+AUFTRAEGE = Auftraege()
+
+if __name__ == "__main__":
+    print(f"svws-admin: 127.0.0.1:{PORT}, Skripte in {SKRIPT_DIR}, Protokolle in {LOG_DIR}", flush=True)
+    ThreadingHTTPServer(("127.0.0.1", PORT), Handler).serve_forever()
