@@ -6,3 +6,5 @@
 *.css text eol=lf
 *.md text eol=lf
 *.sqlite binary
+# Windows-Dateien fuer die Teilnehmer-PCs unveraendert mit CRLF speichern (auch beim Download von GitHub)
+verteilung/* -text

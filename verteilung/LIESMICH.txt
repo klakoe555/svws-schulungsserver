@@ -1,0 +1,17 @@
+Verbindungsdateien fuer die Teilnehmer-PCs (Ordner "Schild-Schulung")
+
+In den Ordner Schild-Schulung kopieren:
+  Verbindungsdateien holen.cmd
+  verbindungsdateien-holen.ps1
+
+In "Verbindungsdateien holen.cmd" oben die Adresse des Schulungsservers eintragen 
+(SCHULUNGSSERVER=10.30.2.2 fuer svwsadh, 192.168.178.12 fuer den Testserver pve).
+
+Am Teilnehmer-PC:
+  Doppelklick auf "Verbindungsdateien holen.cmd"
+  oder automatisch: Verknuepfung in den Autostart (shell:startup) bzw. Anmeldeskript,
+  Ziel:  "\...\Schild-Schulung\Verbindungsdateien holen.cmd" -Still
+
+Der Server erkennt den PC an seiner IP (PC-Zuordnung in der Admin-Oberflaeche, Reiter Startseiten)
+und liefert nur dessen eigene Dateien nach C:\SVWS-Arbeitsverzeichnis\Connection-Files.
+Neue Dateien auf dem Server: Admin-Oberflaeche "Verbindungsdateien neu erstellen".

@@ -158,3 +158,16 @@ Kein Zugriffsschutz: /tln/n von Hand bleibt erreichbar.
 ## 27.11.2026 abends: Admin-Oberfläche mit Karteireitern
 
 admin/index.html, app.js, app.css: Reiter Container, Vorlage, Server, Startseiten (Reiter steht in der Adresse, z. B. #vorlage); „Startseite neu erzeugen“ und die PC-Zuordnung liegen jetzt unter Startseiten. Sicherung: `_sicherung_2026-11-27\admin_vor-reitern\`. Anleitung Kapitel 9b angepasst.
+
+## 28.11.2026: Verbindungsdateien holen die PCs selbst vom Server (auf pve eingespielt)
+
+| Datei | Änderung |
+|---|---|
+| verbindungsdateien-erstellen.sh | erzeugt zusätzlich `verbindungsdateien/pc/tln_<n>.zip` (nur die .con-Dateien eines Teilnehmers) und legt sie, wenn nginx da ist, nach `/var/lib/schild3-verbindungsdateien/` (Austausch des Ordners in einem Schritt) |
+| schild3-web.sh | neu `location = /verbindungsdateien.zip`: PC aus `pc-zuordnung.conf` bekommt nur `tln_<n>.zip`, nicht zugeordnete PCs 403, noch nicht erstellt 404; Kopfzeile `X-SchILD3-Teilnehmer`; Prüfung „127.0.0.1 bekommt 403“ |
+| **verteilung/ (neu)** | Inhalt für den Ordner „Schild-Schulung“ im Schulungsraum: `Verbindungsdateien holen.cmd` (Server-Adresse oben eintragen; `-Still` für Autostart) und `verbindungsdateien-holen.ps1` (lädt ohne Proxy, prüft die ZIP, entfernt alte `*_Tln_nn.con` anderer Teilnehmer, schreibt nach `C:\SVWS-Arbeitsverzeichnis\Connection-Files`). Ältere Freigabe-Variante in `verteilung\_alt-freigabe-variante\` |
+
+Gleiche Änderung in `github/svws-schulungsserver/pve-test` und `svwsadh`.
+Getestet in Docker (Debian trixie + nginx, Windows-PC als Teilnehmer 5): 403, 404, Probelauf, echter Lauf über die .cmd, Server aus; Dateien bytegleich.
+Auf dem Server einspielen: Skripte nach /root/schulung, `bash schild3-web.sh`, dann `bash verbindungsdateien-erstellen.sh` (oder Admin-Knopf). Kein Zugriffsschutz über die IP hinaus.
+Am 28.11.2026 11:55 nach Klaus' Freigabe auf pve eingespielt: beide Skripte nach /root/schulung, `schild3-web.sh` und `verbindungsdateien-erstellen.sh` gelaufen (alle Prüfungen OK, 20 ZIPs in /var/lib/schild3-verbindungsdateien). Sicherung: `/root/vd-verteilung-sicherung-20261128/` (alte Skripte, nginx+webroot-tgz, alte verbindungsdateien). Vom PC 192.168.178.27 (Testeintrag Tln 1) über die .cmd geholt: 6 Dateien, bytegleich mit dem Server; Startseite und Admin-Oberfläche unverändert erreichbar.

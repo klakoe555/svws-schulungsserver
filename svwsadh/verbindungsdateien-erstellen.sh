@@ -34,7 +34,8 @@ Teilnehmer n: Ordner Tln_nn, Datenbank-Port $DB_PORT_BASIS+n, SVWS-Port $SVWS_PO
 Benutzer: $SCHEMA_BENUTZER   Datenbanken: ${SCHEMATA[*]}
 
 Einrichtung am Teilnehmer-PC:
-1. Die Dateien aus dem eigenen Ordner Tln_nn nach C:\\SVWS-Arbeitsverzeichnis\\Connection-Files\\ kopieren.
+1. "Verbindungsdateien holen.cmd" ausfuehren (holt die eigenen Dateien von http://$SERVER_IP/verbindungsdateien.zip)
+   oder die Dateien aus dem eigenen Ordner Tln_nn von Hand nach C:\\SVWS-Arbeitsverzeichnis\\Connection-Files\\ kopieren.
 2. SchILD3 starten und die gewuenschte Verbindung (z. B. rs_02_2026_Tln_nn) auswaehlen.
 EOF
 sed -i 's/$/\r/' "$ZIEL/LIESMICH.txt"
@@ -47,7 +48,30 @@ with zipfile.ZipFile(os.path.join(ziel, "verbindungsdateien.zip"), "w", zipfile.
             if d.endswith(".zip"): continue
             pfad = os.path.join(wurzel, d)
             z.write(pfad, os.path.relpath(pfad, ziel))
+# je Teilnehmer eine ZIP nur mit seinen .con-Dateien (fuer den Abruf durch die PCs): pc/tln_<n>.zip, n ohne fuehrende Null
+os.makedirs(os.path.join(ziel, "pc"), exist_ok=True)
+for ordner in sorted(os.listdir(ziel)):
+    if not ordner.startswith("Tln_"): continue
+    n = int(ordner[4:])
+    with zipfile.ZipFile(os.path.join(ziel, "pc", f"tln_{n}.zip"), "w", zipfile.ZIP_DEFLATED) as z:
+        for d in sorted(os.listdir(os.path.join(ziel, ordner))):
+            if d.endswith(".con"):
+                z.write(os.path.join(ziel, ordner, d), d)
 PY
+
+# Bereitstellung fuer die Teilnehmer-PCs (nur wenn nginx da ist, also auf dem Server): nginx liefert jedem in
+# pc-zuordnung.conf eingetragenen PC unter http://<Server>/verbindungsdateien.zip nur seine eigene ZIP-Datei.
+PC_VD_DIR=${PC_VD_DIR:-/var/lib/schild3-verbindungsdateien}
+if [ -d /etc/nginx ]; then
+  rm -rf "$PC_VD_DIR.neu" "$PC_VD_DIR.alt"
+  install -d -m 755 "$PC_VD_DIR.neu"
+  install -m 644 "$ZIEL"/pc/tln_*.zip "$PC_VD_DIR.neu"/
+  [ -d "$PC_VD_DIR" ] && mv "$PC_VD_DIR" "$PC_VD_DIR.alt"
+  mv "$PC_VD_DIR.neu" "$PC_VD_DIR"; rm -rf "$PC_VD_DIR.alt"
+  log "Fuer die PCs bereitgestellt: http://$SERVER_IP/verbindungsdateien.zip (jeder zugeordnete PC bekommt nur seine Dateien)"
+  grep -qs 'verbindungsdateien.zip' /etc/nginx/sites-available/schild3 || \
+    log "HINWEIS: Die Startseite kennt /verbindungsdateien.zip noch nicht. Einmal 'bash schild3-web.sh' ausfuehren."
+fi
 log "${#SCHEMATA[@]} Datenbanken x $ANZAHL Teilnehmer = $(( ${#SCHEMATA[@]} * ANZAHL )) Dateien in $ZIEL"
 log "Datenbanken: ${SCHEMATA[*]}"
 [ -n "$PW" ] || log "HINWEIS: SCHILD_PASSWORT_CON fehlt in schulung.conf - Kennwort in den Dateien ist leer."

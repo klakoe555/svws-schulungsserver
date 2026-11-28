@@ -81,7 +81,7 @@ Die Änderungen an den Skripten selbst stehen in [svwsadh/AENDERUNGEN-svwsadh.md
 ## Nach der Einrichtung
 
 - **Zertifikat:** `vorlage-erstellen.sh` erzeugt ein neues Zertifikat für `svwsadh` und `10.30.2.2`. Die Datei `/root/schulung/SVWS-Schulung.cer` muss auf jedem Teilnehmer-PC als vertrauenswürdige Stammzertifizierungsstelle importiert werden. Sie steht auch auf der Startseite zum Herunterladen. Das Zertifikat vom Testserver pve gilt dort nicht.
-- **SchILD3-Verbindungsdateien:** `./verbindungsdateien-erstellen.sh` oder per Knopf in der Admin-Oberfläche.
+- **SchILD3-Verbindungsdateien:** `./verbindungsdateien-erstellen.sh` oder per Knopf in der Admin-Oberfläche. Danach holt sich jeder PC aus der PC-Zuordnung unter `http://10.30.2.2/verbindungsdateien.zip` nur seine eigenen Dateien. Am PC erledigt das [verteilung/](verteilung/) (`Verbindungsdateien holen.cmd` + `verbindungsdateien-holen.ps1`, in den gemeinsamen Ordner „Schild-Schulung“ legen): Die Dateien landen in `C:\SVWS-Arbeitsverzeichnis\Connection-Files`, per Doppelklick oder mit `-Still` im Autostart bzw. Anmeldeskript.
 - **Admin-Oberfläche:** `https://10.30.2.2:8450/`, Anmeldung mit dem Proxmox-Benutzer `root`.
 
 ## Sicherheit

@@ -1844,6 +1844,16 @@ $MODULSTATUS
     location = /tln { return 301 /tln/; }
     location ^~ /tln/ { try_files /tln.html =404; }
 
+    # SchILD3-Verbindungsdateien je PC: verbindungsdateien-erstellen.sh legt /var/lib/schild3-verbindungsdateien/tln_<n>.zip an.
+    # Ein zugeordneter PC bekommt nur seine eigene ZIP-Datei, nicht zugeordnete PCs 403. Abruf am PC: "Verbindungsdateien holen.cmd".
+    location = /verbindungsdateien.zip {
+        if (\$schild3_pc_tln = "") { return 403 "Dieser PC ist keinem Teilnehmer zugeordnet (pc-zuordnung.conf).\n"; }
+        root /var/lib/schild3-verbindungsdateien;
+        try_files /tln_\$schild3_pc_tln.zip =404;
+        add_header Cache-Control "no-store";
+        add_header X-SchILD3-Teilnehmer \$schild3_pc_tln;
+    }
+
     # Anleitungen: eigene HTML-Dateien je Fortbildung
     location /anleitung/ {
         try_files \$uri \$uri/ =404;
@@ -1880,6 +1890,9 @@ done
 # /start von hier (127.0.0.1 ist keinem PC zugeordnet) -> Auswahl /tln/
 ziel=$(curl -s -o /dev/null -w '%{http_code} %{redirect_url}' "http://127.0.0.1/start" || true)
 case "$ziel" in 302*/tln/) echo "OK   http://127.0.0.1/start (Weiterleitung auf /tln/)";; *) echo "FEHLER http://127.0.0.1/start ($ziel)"; fehler=1;; esac
+# /verbindungsdateien.zip von hier (nicht zugeordnet) -> 403
+code=$(curl -s -o /dev/null -w '%{http_code}' "http://127.0.0.1/verbindungsdateien.zip" || true)
+if [ "$code" = "403" ]; then echo "OK   http://127.0.0.1/verbindungsdateien.zip (HTTP 403 fuer nicht zugeordnete PCs)"; else echo "FEHLER http://127.0.0.1/verbindungsdateien.zip (HTTP ${code:-keine Antwort}, erwartet 403)"; fehler=1; fi
 HOST_IP=$(ip -4 -o addr show vmbr0 2>/dev/null | awk '{print $4}' | cut -d/ -f1 | head -1)
 A="${HOST_IP:-<Proxmox-Adresse>}"
 echo
@@ -1888,5 +1901,6 @@ echo "  Startseite:       http://$A/"
 echo "  Fortbildungen:    http://$A/s1/   http://$A/r1/   http://$A/r2/"
 echo "  Infoseite Tln 1:  http://$A/tln/1   (bis /tln/$ANZAHL)"
 echo "  Je PC automatisch: http://$A/start   (Zuordnung: bash pc-zuordnung.sh; Hauptseite immer: http://$A/index.html)"
+echo "  Verbindungsdateien je PC: http://$A/verbindungsdateien.zip   (erzeugen: bash verbindungsdateien-erstellen.sh)"
 echo "  Anleitungen:      Dateien nach $WEBROOT/anleitung/s1/  (bzw. r1, r2)"
 [ "$fehler" = "0" ] || { echo "Mindestens eine Prüfung ist fehlgeschlagen (siehe oben)."; exit 2; }
