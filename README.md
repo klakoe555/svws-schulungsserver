@@ -62,19 +62,20 @@ Laufende Container werden beim Aktualisieren nicht angefasst.
 |---|---|---|
 | `SERVER_NAME` / `SERVER_IP` | pve / 192.168.178.12 | svwsadh / 10.30.2.2 |
 | internes Container-Netz | 10.10.10.0/24 (mit den alten Containern 200/201 geteilt, `NETZ_VORHANDEN=ja`) | **172.31.10.0/24**, wird neu angelegt (`NETZ_VORHANDEN=nein`) |
-| Container-IPs | 10.10.10.101–120, Vorlage .200 | 172.31.10.101–120, Vorlage .200 |
+| `ANZAHL` (Teilnehmer) | 20 (auf pve laufen 10) | 15 (= Teilnehmer-PCs) |
+| Container-IPs | 10.10.10.101–120, Vorlage .200 | 172.31.10.101–115, Vorlage .200 |
 | `GESCHUETZTE_IDS` | 200 201 202 203 | leer (keine fremden Gäste) |
 | `DNS` | 1.1.1.1 | DNS des Hosts (Schul-DNS), von install.sh eingetragen |
 | `ADMIN_NETZ` | 192.168.0.0/16 | Lehrer-PC 10.10.207.1 und 10.30.2.0/24 |
 | PC-Zuordnung | Testeintrag 192.168.178.27 = Tln 1 (nur auf pve) | 10.10.207.2–16 = Teilnehmer 1–15 |
 
-Gleich bleiben: Container-IDs (Vorlage 9000, Teilnehmer 101–120), Ports (SVWS 8400+n, MariaDB 3400+n, Konferenz 8500+n, WeNoM 8600+n), Software-Versionen.
+Gleich bleiben: Container-IDs (Vorlage 9000, Teilnehmer ab 101), Ports (SVWS 8400+n, MariaDB 3400+n, Konferenz 8500+n, WeNoM 8600+n), Software-Versionen.
 Die Änderungen an den Skripten selbst stehen in [svwsadh/AENDERUNGEN-svwsadh.md](svwsadh/AENDERUNGEN-svwsadh.md).
 
 ## Netz im Schulungsraum
 
 - Teilnehmer-PCs: 10.10.207.2–16 (= Teilnehmer 1–15), Lehrer-PC 10.10.207.1. Server: 10.30.2.2.
-- Zwischen 10.10.207.0/24 und 10.30.2.2 müssen diese TCP-Ports offen sein: **80** (Startseite), **8401–8420** (SVWS/SchILD3), **3401–3420** (MariaDB), **8501–8520** (Konferenzübersicht), **8601–8620** (WeNoM), **8450** (Admin-Oberfläche) und **8006** (Proxmox), beide nur vom Lehrer-PC.
+- Zwischen 10.10.207.0/24 und 10.30.2.2 müssen diese TCP-Ports offen sein: **80** (Startseite), **8401–8415** (SVWS/SchILD3), **3401–3415** (MariaDB), **8501–8515** (Konferenzübersicht), **8601–8615** (WeNoM) – bei mehr Teilnehmern bis …20, **8450** (Admin-Oberfläche) und **8006** (Proxmox), beide nur vom Lehrer-PC.
 - Die persönliche Startseite je PC (`/start`) funktioniert nur, wenn der Server die echten PC-Adressen sieht. Zwischen Schulungsraum und Server darf also kein NAT liegen.
 
 ## Nach der Einrichtung
