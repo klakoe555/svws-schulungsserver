@@ -290,6 +290,108 @@ def pc_zuordnung_schreiben(umleiten, eintraege):
     os.replace(tmp, PC_DATEI)
 
 
+# ---------------------------------------------------------------- Dokumentation auf den Teilnehmerseiten (Termine)
+# doku-termine.json neben schulung.conf ist die gepflegte Fassung; veroeffentlicht wird sie als WEBROOT/doku.json,
+# die die Teilnehmerseite /tln/n liest. Welcher Tag "heute" ist, entscheidet die Seite nach der Serverzeit (Date-Kopfzeile).
+DOKU_DATEI = os.path.join(SKRIPT_DIR, "doku-termine.json")
+WEBROOT = os.environ.get("SVWS_WEBROOT", "/var/www/schild3")
+DOKU_ARTEN = ("s1", "r1", "r2")
+DOKU_MODI = ("aus", "kalender") + DOKU_ARTEN
+DOKU_STANDARD = {"offiziell": True, "offiziell_url": "https://svws.nrw.de/dokumentation", "eigene": "kalender", "termine": {}}
+
+
+def datum_ok(d):
+    try:
+        return isinstance(d, str) and re.fullmatch(r"\d{4}-\d{2}-\d{2}", d) and time.strptime(d, "%Y-%m-%d") is not None
+    except ValueError:
+        return False
+
+
+def doku_lesen():
+    d = json.loads(json.dumps(DOKU_STANDARD))
+    try:
+        roh = json.load(open(DOKU_DATEI, encoding="utf-8"))
+        if isinstance(roh.get("offiziell"), bool):
+            d["offiziell"] = roh["offiziell"]
+        if roh.get("eigene") in DOKU_MODI:
+            d["eigene"] = roh["eigene"]
+        if isinstance(roh.get("termine"), dict):
+            d["termine"] = {k: v for k, v in sorted(roh["termine"].items()) if datum_ok(k) and v in DOKU_ARTEN}
+    except (OSError, ValueError, AttributeError):
+        pass
+    return d
+
+
+def doku_heute(d):
+    """Welche eigene Dokumentation heute angezeigt wird (s1/r1/r2) oder None."""
+    if d["eigene"] in DOKU_ARTEN:
+        return d["eigene"]
+    if d["eigene"] == "kalender":
+        return d["termine"].get(time.strftime("%Y-%m-%d"))
+    return None
+
+
+def doku_schreiben(d):
+    """Gepflegte Datei und veroeffentlichte Fassung schreiben (jeweils erst .neu, dann umbenennen)."""
+    text = json.dumps(d, ensure_ascii=False, indent=1) + "\n"
+    ziele = [DOKU_DATEI] + ([os.path.join(WEBROOT, "doku.json")] if os.path.isdir(WEBROOT) else [])
+    for ziel in ziele:
+        tmp = ziel + ".neu"
+        with open(tmp, "w", encoding="utf-8", newline="\n") as f:
+            f.write(text)
+        os.chmod(tmp, 0o644)
+        os.replace(tmp, ziel)
+    return len(ziele) > 1
+
+
+# ---------------------------------------------------------------- Moderation (Startseite und Teilnehmerseiten)
+# moderation.json neben schulung.conf: bis zu 10 Eintraege {name, email, aktiv}. Veroeffentlicht wird nur, wer aktiv ist,
+# als WEBROOT/moderation.json {"moderatoren": [{name, email}]} - die Startseite und /tln/n lesen sie alle 30 s.
+MOD_DATEI = os.path.join(SKRIPT_DIR, "moderation.json")
+MOD_ANZAHL = 10
+MOD_STANDARD = [{"name": "Klaus König", "email": "klaus.koenig@lfb.nrw", "aktiv": True},
+                {"name": "Yvonne Algayer", "email": "yvonne.algayer@lfb.nrw", "aktiv": True}]
+MAIL_RE = re.compile(r"[^@\s<>\"'()]{1,64}@[A-Za-z0-9.-]{1,190}\.[A-Za-z]{2,24}")
+
+
+def mod_auffuellen(liste):
+    leer = {"name": "", "email": "", "aktiv": False}
+    return (liste + [dict(leer) for _ in range(MOD_ANZAHL)])[:MOD_ANZAHL]
+
+
+def mod_lesen():
+    try:
+        roh = json.load(open(MOD_DATEI, encoding="utf-8")).get("moderatoren")
+        if not isinstance(roh, list):
+            raise ValueError
+        liste = []
+        for e in roh[:MOD_ANZAHL]:
+            e = e if isinstance(e, dict) else {}
+            name, email = str(e.get("name", ""))[:80].strip(), str(e.get("email", ""))[:120].strip()
+            liste.append({"name": name, "email": email, "aktiv": bool(e.get("aktiv")) and bool(name)})
+        return mod_auffuellen(liste)
+    except (OSError, ValueError, AttributeError):
+        return mod_auffuellen(json.loads(json.dumps(MOD_STANDARD)))
+
+
+def mod_oeffentlich(liste):
+    return {"moderatoren": [{"name": e["name"], "email": e["email"]} for e in liste if e["aktiv"] and e["name"]]}
+
+
+def mod_schreiben(liste):
+    """Gepflegte Datei (alle Zeilen) und veroeffentlichte Fassung (nur aktive) schreiben."""
+    dateien = [(MOD_DATEI, {"moderatoren": liste})]
+    if os.path.isdir(WEBROOT):
+        dateien.append((os.path.join(WEBROOT, "moderation.json"), mod_oeffentlich(liste)))
+    for ziel, inhalt in dateien:
+        tmp = ziel + ".neu"
+        with open(tmp, "w", encoding="utf-8", newline="\n") as f:
+            f.write(json.dumps(inhalt, ensure_ascii=False, indent=1) + "\n")
+        os.chmod(tmp, 0o644)
+        os.replace(tmp, ziel)
+    return len(dateien) > 1
+
+
 # ---------------------------------------------------------------- Aktionen (feste Liste)
 # bestaetigung: None = keine, "ja" = Rueckfrage, "LOESCHEN" = Wort eintippen
 # tn: ob Teilnehmernummern noetig sind
@@ -484,7 +586,7 @@ class Handler(BaseHTTPRequestHandler):
 
     def json_body(self):
         laenge = int(self.headers.get("Content-Length") or 0)
-        if laenge > 10000:
+        if laenge > 100000:   # Terminliste: bis 1000 Tage
             raise ValueError("zu gross")
         return json.loads(self.rfile.read(laenge) or b"{}")
 
@@ -518,6 +620,13 @@ class Handler(BaseHTTPRequestHandler):
             return self.senden(200, r) if r else self.senden(404, {"fehler": "unbekannter Auftrag"})
         if pfad.path == "/api/pc-zuordnung":
             return self.senden(200, dict(pc_zuordnung_lesen(), ich_ip=self.client_ip(), anzahl=conf()["anzahl"]))
+        if pfad.path == "/api/termine":
+            d = doku_lesen()
+            return self.senden(200, dict(d, heute=time.strftime("%Y-%m-%d"), heute_art=doku_heute(d),
+                                         veroeffentlicht=os.path.exists(os.path.join(WEBROOT, "doku.json"))))
+        if pfad.path == "/api/moderation":
+            return self.senden(200, {"moderatoren": mod_lesen(), "max": MOD_ANZAHL,
+                                     "veroeffentlicht": os.path.exists(os.path.join(WEBROOT, "moderation.json"))})
         if pfad.path == "/api/download":
             q = urllib.parse.parse_qs(pfad.query)
             roh = q.get("tn", [""])[0]
@@ -594,6 +703,50 @@ class Handler(BaseHTTPRequestHandler):
             if fehler:
                 return self.senden(409, {"fehler": "Gespeichert, aber nicht angewendet: " + fehler})
             return self.senden(200, {"auftrag": eintrag})
+        if pfad == "/api/termine":
+            termine = body.get("termine")
+            if (not isinstance(body.get("offiziell"), bool) or body.get("eigene") not in DOKU_MODI
+                    or not isinstance(termine, dict) or len(termine) > 1000):
+                return self.senden(400, {"fehler": "ungueltige Anfrage"})
+            for k, v in termine.items():
+                if not datum_ok(k):
+                    return self.senden(400, {"fehler": f"Ungueltiges Datum: {k}"})
+                if v not in DOKU_ARTEN:
+                    return self.senden(400, {"fehler": f"Ungueltige Fortbildung am {k}: {v} (s1, r1, r2)"})
+            d = {"offiziell": body["offiziell"], "offiziell_url": DOKU_STANDARD["offiziell_url"],
+                 "eigene": body["eigene"], "termine": dict(sorted(termine.items()))}
+            try:
+                live = doku_schreiben(d)
+            except OSError as e:
+                return self.senden(500, {"fehler": f"Konnte nicht speichern: {e}"})
+            audit(f"TERMINE {s['benutzer']} offiziell={d['offiziell']} eigene={d['eigene']} {len(termine)} Termine, heute={doku_heute(d)}")
+            return self.senden(200, dict(d, heute=time.strftime("%Y-%m-%d"), heute_art=doku_heute(d), veroeffentlicht=live))
+        if pfad == "/api/moderation":
+            roh = body.get("moderatoren")
+            if not isinstance(roh, list) or len(roh) > MOD_ANZAHL:
+                return self.senden(400, {"fehler": "ungueltige Anfrage"})
+            liste = []
+            for i, e in enumerate(roh, 1):
+                if not isinstance(e, dict) or not isinstance(e.get("aktiv"), bool):
+                    return self.senden(400, {"fehler": "ungueltige Anfrage"})
+                name, email = str(e.get("name", "")).strip(), str(e.get("email", "")).strip()
+                if len(name) > 80 or len(email) > 120 or any(c in name + email for c in "<>\r\n\t"):
+                    return self.senden(400, {"fehler": f"Zeile {i}: Name hoechstens 80, E-Mail hoechstens 120 Zeichen, ohne < >."})
+                if email and not MAIL_RE.fullmatch(email):
+                    return self.senden(400, {"fehler": f"Zeile {i}: Ungueltige E-Mail-Adresse: {email}"})
+                if email and not name:
+                    return self.senden(400, {"fehler": f"Zeile {i}: Bitte auch einen Namen eintragen."})
+                if e["aktiv"] and not name:
+                    return self.senden(400, {"fehler": f"Zeile {i}: Ohne Namen kann niemand aktiv sein."})
+                liste.append({"name": name, "email": email, "aktiv": e["aktiv"]})
+            liste = mod_auffuellen(liste)
+            try:
+                live = mod_schreiben(liste)
+            except OSError as e:
+                return self.senden(500, {"fehler": f"Konnte nicht speichern: {e}"})
+            aktiv = [e["name"] for e in liste if e["aktiv"]]
+            audit(f"MODERATION {s['benutzer']} {sum(1 for e in liste if e['name'])} eingetragen, aktiv: {', '.join(aktiv) or '-'}")
+            return self.senden(200, {"moderatoren": liste, "max": MOD_ANZAHL, "veroeffentlicht": live})
         if pfad == "/api/aktion":
             name = body.get("aktion")
             if name not in AKTIONEN:
@@ -629,6 +782,43 @@ class Handler(BaseHTTPRequestHandler):
 
 AUFTRAEGE = Auftraege()
 
+
+# ---------------------------------------------------------------- Teilnehmerliste fuer die Startseiten
+# Alle 20 s: welche Teilnehmer-Container (Schulungs-Vermerk, nicht geschuetzt, kein Template) gibt es?
+# -> WEBROOT/teilnehmer.json {"tn": [1, 2, ...]}; die Startseite zeigt je Nummer eine Kachel, /tln/ die Auswahl.
+def tn_vorhanden():
+    if TESTMODUS:
+        return [int(x) for x in os.environ.get("SVWS_ADMIN_TEST_TN", "1 2 3").split()]
+    c, liste = conf(), []
+    for n in range(1, max(c["anzahl"], 20) + 1):
+        ctid = c["erste_id"] + n - 1
+        pfad = ct_conf_pfad(ctid)
+        if (pfad and str(ctid) not in c["geschuetzt"] and ctid != c["vorlage_id"] and hat_vermerk(pfad, c["marker"])
+                and conf_werte(pfad).get("template") != "1"):
+            liste.append(n)
+    return liste
+
+
+def tn_liste_pflegen():
+    ziel, alt = os.path.join(WEBROOT, "teilnehmer.json"), None
+    while True:
+        try:
+            if os.path.isdir(WEBROOT):
+                text = json.dumps({"tn": tn_vorhanden()}) + "\n"
+                if alt is None and os.path.exists(ziel):
+                    alt = open(ziel, encoding="utf-8").read()
+                if text != alt:
+                    with open(ziel + ".neu", "w", encoding="utf-8", newline="\n") as f:
+                        f.write(text)
+                    os.chmod(ziel + ".neu", 0o644)
+                    os.replace(ziel + ".neu", ziel)
+                    alt = text
+        except Exception as e:
+            print(f"teilnehmer.json: {e}", flush=True)
+        time.sleep(20)
+
+
 if __name__ == "__main__":
     print(f"svws-admin: 127.0.0.1:{PORT}, Skripte in {SKRIPT_DIR}, Protokolle in {LOG_DIR}", flush=True)
+    threading.Thread(target=tn_liste_pflegen, daemon=True).start()
     ThreadingHTTPServer(("127.0.0.1", PORT), Handler).serve_forever()

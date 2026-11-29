@@ -35,6 +35,8 @@
     <button role="tab" data-reiter="vorlage">Vorlage</button>
     <button role="tab" data-reiter="server">Server</button>
     <button role="tab" data-reiter="startseiten">Startseiten</button>
+    <button role="tab" data-reiter="termine">Termine</button>
+    <button role="tab" data-reiter="moderation">Moderation</button>
   </nav>
 
   <div class="reiter-inhalt" data-inhalt="container" role="tabpanel">
@@ -156,6 +158,63 @@
     </div>
     <table id="pc-tabelle" class="sicherungen"><tbody></tbody></table>
     <div class="knoepfe"><button id="pc-speichern" class="haupt">Speichern und anwenden</button> <span class="hinweis" id="pc-stand"></span></div>
+  </section>
+  </div>
+
+  <div class="reiter-inhalt termine" data-inhalt="termine" role="tabpanel">
+  <section class="karte">
+    <h2>Dokumentation auf den Teilnehmerseiten</h2>
+    <p class="hinweis">Die Knöpfe erscheinen oben auf jeder persönlichen Startseite /tln/n. Welcher Tag heute ist, richtet sich nach der Uhr des Servers. Die Teilnehmerseiten übernehmen Änderungen nach spätestens 30 Sekunden.</p>
+    <label class="haken"><input type="checkbox" id="doku-offiziell"> Knopf <b>„Offizielle Dokumentation“</b> anzeigen <span class="mono hinweis">https://svws.nrw.de/dokumentation</span></label>
+    <fieldset class="doku-modus">
+      <legend>Knopf <b>„Unsere Dokumentation“</b> (eigene Anleitung unter /anleitung/s1/, /r1/, /r2/)</legend>
+      <label><input type="radio" name="doku-eigene" value="kalender"> nach Terminkalender (Tage ohne Eintrag: kein Knopf)</label>
+      <label><input type="radio" name="doku-eigene" value="s1"> immer <span class="art s1">S1</span></label>
+      <label><input type="radio" name="doku-eigene" value="r1"> immer <span class="art r1">R1</span></label>
+      <label><input type="radio" name="doku-eigene" value="r2"> immer <span class="art r2">R2</span></label>
+      <label><input type="radio" name="doku-eigene" value="aus"> aus</label>
+    </fieldset>
+    <p id="doku-heute" class="doku-heute"></p>
+    <div class="knoepfe"><button class="haupt doku-speichern">Speichern</button> <span class="hinweis doku-stand"></span></div>
+  </section>
+  <section class="karte">
+    <div class="titelzeile">
+      <h2>Terminkalender</h2>
+      <div class="kal-nav">
+        <button id="kal-zurueck" class="leise" aria-label="voriger Monat">◀</button>
+        <span id="kal-monat"></span>
+        <button id="kal-vor" class="leise" aria-label="nächster Monat">▶</button>
+        <button id="kal-heute" class="leise">Heute</button>
+      </div>
+    </div>
+    <div class="pinsel" role="radiogroup" aria-label="Eintragen">
+      <span class="hinweis">Klick auf einen Tag trägt ein:</span>
+      <button data-pinsel="s1" class="art s1">S1</button>
+      <button data-pinsel="r1" class="art r1">R1</button>
+      <button data-pinsel="r2" class="art r2">R2</button>
+      <button data-pinsel="" class="leise">leeren</button>
+      <span class="hinweis">Mit gedrückter Maustaste über mehrere Tage ziehen. Ein zweiter Klick mit derselben Farbe leert den Tag.</span>
+    </div>
+    <div class="kal-monate">
+      <table class="kal" id="kal-1"></table>
+      <table class="kal" id="kal-2"></table>
+    </div>
+    <h3>Nächste Termine</h3>
+    <div id="kal-liste" class="kal-liste"></div>
+    <div class="knoepfe"><button class="haupt doku-speichern">Speichern</button> <span class="hinweis doku-stand"></span></div>
+  </section>
+  </div>
+
+  <div class="reiter-inhalt" data-inhalt="moderation" role="tabpanel">
+  <section class="karte">
+    <h2>Moderation</h2>
+    <p class="hinweis">Bis zu 10 Moderatorinnen und Moderatoren mit Name und E-Mail-Adresse. Wer <b>aktiv</b> ist, erscheint auf der Hauptseite im Bereich „Moderation“ und auf allen persönlichen Startseiten /tln/n (nach spätestens 30 Sekunden). Die Startseiten zeigen die Namen in der Reihenfolge der Liste; mit ▲ ▼ verschieben. Ein Klick auf „aktiv“ oder ▲ ▼ speichert sofort; Namen und Adressen mit „Speichern“ sichern.</p>
+    <table id="mod-tabelle" class="mod-tabelle">
+      <thead><tr><th>Nr.</th><th>Name</th><th>E-Mail-Adresse</th><th>aktiv</th><th>Reihenfolge</th><th></th></tr></thead>
+      <tbody></tbody>
+    </table>
+    <p id="mod-vorschau" class="doku-heute"></p>
+    <div class="knoepfe"><button id="mod-speichern" class="haupt">Speichern</button> <span class="hinweis" id="mod-stand"></span></div>
   </section>
   </div>
 

@@ -95,3 +95,54 @@ nav.reiter button:hover:not(:disabled) { color: var(--akzent); border-color: tra
 nav.reiter button[aria-selected=true] { background: var(--karte); color: var(--akzent); border-color: var(--rand);
   border-bottom: 2px solid var(--karte); }
 .reiter-inhalt.zwei { align-items: start; }
+/* Termine: Dokumentations-Knoepfe und Kalender */
+:root { --s1: #e4501e; --r1: #3c9a3a; --r2: #2b66d9; }
+.art.s1 { --art: var(--s1); } .art.r1 { --art: var(--r1); } .art.r2 { --art: var(--r2); }
+span.art { display: inline-block; background: var(--art); color: #fff; font-weight: 700; font-size: .8rem; padding: .05rem .5rem; border-radius: 999px; }
+fieldset.doku-modus { border: 1px solid var(--rand); border-radius: 6px; margin: .6rem 0; padding: .4rem .9rem .6rem; }
+fieldset.doku-modus legend { font-size: .9rem; padding: 0 .3rem; }
+fieldset.doku-modus label { flex-direction: row; align-items: center; gap: .5rem; margin: .3rem 0; }
+.doku-heute { background: #eef4fb; border-left: 4px solid var(--akzent); padding: .5rem .8rem; border-radius: 4px; font-size: .9rem; }
+.reiter-inhalt.termine { display: grid; grid-template-columns: minmax(320px, 1fr) 2fr; gap: 1.2rem; align-items: start; }
+@media (max-width: 1100px) { .reiter-inhalt.termine { grid-template-columns: 1fr; } }
+.kal-nav { margin-left: auto; display: flex; align-items: center; gap: .4rem; }
+#kal-monat { min-width: 12rem; text-align: center; font-weight: 600; }
+.pinsel { display: flex; flex-wrap: wrap; align-items: center; gap: .4rem .5rem; margin: .4rem 0 .8rem; }
+.pinsel button.art { background: #fff; color: var(--art); border: 2px solid var(--art); font-weight: 700; min-width: 3.2rem; }
+.pinsel button.art[aria-pressed=true] { background: var(--art); color: #fff; }
+.pinsel button[aria-pressed=true]:not(.art) { border-color: var(--text); font-weight: 700; }
+.kal-monate { display: grid; grid-template-columns: 1fr 1fr; gap: 1.4rem; align-items: start; }
+@media (max-width: 760px) { .kal-monate { grid-template-columns: 1fr; } }
+table.kal { border-collapse: separate; border-spacing: 3px; width: 100%; table-layout: fixed; user-select: none; }
+table.kal caption { font-weight: 700; text-align: left; padding: 0 0 .3rem 3px; }
+table.kal th { text-align: center; padding: .2rem 0; }
+table.kal th.we { color: #b0b7c3; }
+table.kal td.tag { border: 1px solid var(--rand); border-radius: 6px; height: 3rem; padding: .2rem .3rem; vertical-align: top;
+  cursor: pointer; background: #fff; white-space: normal; }
+table.kal td.tag:hover { border-color: var(--akzent); background: #f3f8fd; }
+table.kal td.tag.we { background: #f7f8fa; }
+table.kal td.tag.fremd-monat { opacity: .4; }
+table.kal td.tag.heute { box-shadow: inset 0 0 0 2px var(--text); }
+table.kal td.tag.art { background: var(--art); border-color: var(--art); color: #fff; }
+table.kal td.tag .nr { font-size: .8rem; font-weight: 600; }
+table.kal td.tag .kz { display: block; text-align: center; font-weight: 800; font-size: 1rem; margin-top: .1rem; }
+.kal-liste { display: flex; flex-direction: column; gap: .3rem; }
+.kal-block { display: flex; gap: .8rem; align-items: center; padding: .3rem .5rem; border-radius: 5px; cursor: pointer; font-size: .9rem; }
+.kal-block:hover { background: #f3f8fd; }
+.kal-block .art { min-width: 2.6rem; text-align: center; }
+
+/* Moderation */
+.mod-tabelle { border-collapse: collapse; width: 100%; margin: .6rem 0; }
+.mod-tabelle th { text-align: left; font-size: .85rem; color: var(--grau); padding: .3rem .4rem; }
+.mod-tabelle td { padding: .25rem .4rem; border-top: 1px solid #e3e8ef; }
+.mod-tabelle td:first-child { width: 2.5rem; color: var(--grau); }
+.mod-tabelle input { width: 100%; box-sizing: border-box; }
+.mod-tabelle tr.aktiv td { background: #eef8f2; }
+button.schalter { min-width: 6.5rem; border-radius: 999px; font-weight: 700; color: var(--grau); background: #f1f3f6; }
+button.schalter::before { content: "○ "; }
+button.schalter.an { background: var(--gruen); border-color: var(--gruen); color: #fff; }
+button.schalter.an::before { content: "● "; }
+button.schalter.an:hover:not(:disabled) { color: #fff; filter: brightness(1.1); }
+.mod-tabelle td.pfeile { white-space: nowrap; }
+.mod-tabelle button.pfeil { padding: .2rem .55rem; min-width: 2rem; }
+.mod-tabelle button.pfeil:disabled { opacity: .3; }

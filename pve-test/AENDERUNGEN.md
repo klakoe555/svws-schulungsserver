@@ -184,3 +184,27 @@ Getestet in Docker + eingebautem Browser: Anzeige Teilnehmer 5, Warnung auf /tln
 Am 28.11.2026 12:10 nach Klaus' Freigabe auf pve eingespielt (nur schild3-web.sh; Sicherung `/root/knopf-sicherung-20261128/`: alte schild3-web.sh, nginx+webroot-tgz). Alle Prüfungen OK; von Klaus' PC: /tln/1 zeigt Knopf und „Für diesen PC: Teilnehmer 1.“
 Nachtrag 28.11.2026 12:20 (auf pve eingespielt): Hinweistext unter dem Knopf, Link „Dateien als ZIP herunterladen“ und Zeile „Ports nicht vertauschen …“ auf Klaus' Wunsch aus der SchILD3-Karte entfernt. Vorherige Fassung: `/root/knopf-sicherung-20261128/schild3-web.sh.mit-hinweistext`.
 Nachtrag 28.11.2026 12:30 (auf pve eingespielt): Knöpfe „← Zurück“ (oben und unten) und „Startseite“ aus tln.html entfernt, gilt auch für die Auswahlseite /tln/. Vorherige Fassung: `/root/knopf-sicherung-20261128/schild3-web.sh.mit-zurueck-knoepfen`.
+
+## 29.11.2026: Dokumentations-Knöpfe auf den Teilnehmerseiten, Admin-Reiter „Termine“ (auf pve eingespielt)
+
+| Datei | Änderung |
+|---|---|
+| admin/index.html, app.js, app.css | neuer Reiter **Termine** (`#termine`): Schalter „Offizielle Dokumentation“ (https://svws.nrw.de/dokumentation) an/aus; „Unsere Dokumentation“: nach Terminkalender / immer S1 / immer R1 / immer R2 / aus; Vorschau „Heute sehen die Teilnehmer …“; Kalender mit zwei Monaten (Farbe wählen, Tage anklicken oder darüberziehen, zweiter Klick leert); Liste „Nächste Termine“ |
+| admin/svws-admin.py | `GET/POST /api/termine` (prüft Datum, s1/r1/r2, Modus, CSRF; höchstens 1000 Tage), speichert `doku-termine.json` neben schulung.conf und veröffentlicht sie als `/var/www/schild3/doku.json` (`SVWS_WEBROOT`); Audit-Zeile `TERMINE …`; Anfragen bis 100 kB |
+| schild3-web.sh (eingebettete tln.html) | Kasten **Dokumentation** oben auf /tln/n: „Offizielle Dokumentation“ und „Unsere Dokumentation S1/R1/R2“ → `/anleitung/s1/` usw. Liest `/doku.json` alle 30 s, „heute“ nach der Serverzeit. Ohne Knopf verschwindet der Kasten |
+| schild3-web.sh | kopiert `doku-termine.json` nach `$WEBROOT/doku.json`, sonst Standard (offiziell an, eigene nach Kalender); Prüfung `/doku.json` |
+
+Lokal im Testmodus getestet, am 29.11.2026 auf pve eingespielt (dort mit der Passwort-Tabelle der Teilnehmerseite, die im Repo bewusst fehlt). Im Repo nur die Doku-Teile in die vorhandene tln.html eingesetzt.
+
+## 29.11.2026: Admin-Reiter „Moderation“, Teilnehmer-Kacheln auf der Startseite
+
+| Datei | Änderung |
+|---|---|
+| admin/index.html, app.js, app.css | neuer Reiter **Moderation**: 10 Zeilen Name + E-Mail, „Speichern“, je Zeile Schalter **aktiv/inaktiv** (Klick speichert sofort) |
+| admin/svws-admin.py | `GET/POST /api/moderation` (≤ 10 Zeilen, Prüfung von Name/E-Mail, CSRF), `moderation.json` neben schulung.conf, veröffentlicht nur die aktiven als `/var/www/schild3/moderation.json`; Hintergrund-Thread schreibt alle 20 s `/var/www/schild3/teilnehmer.json` (vorhandene Teilnehmer-Container) |
+| schild3-web.sh (eingebettete Seiten) | Hauptseite: Kacheln svws01 … svwsNN nach vorhandenen Containern und Bereich „Moderation“ aus `/moderation.json`; /tln/ ebenso; /tln/n mit Karte „Moderation“. Aktualisierung alle 30 s ohne Neubau der Container |
+| schild3-web.sh | erzeugt `/moderation.json` und `/teilnehmer.json`, beide in der Abschlussprüfung |
+
+Lokal im Testmodus getestet und am 29.11.2026 auf pve eingespielt.
+
+Nachtrag: Reiter „Moderation“ mit ▲ ▼ zum Verschieben (Reihenfolge gilt auch auf den Startseiten); Kasten „Moderation“ auf /tln/n oben über „Dokumentation“.

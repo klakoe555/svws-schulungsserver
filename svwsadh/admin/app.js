@@ -57,7 +57,7 @@ function el(tag, attrs, ...kinder) {
 }
 
 // ---------------------------------------------------------------- Karteireiter (Container, Vorlage, Server, Startseiten)
-const REITER = ["container", "vorlage", "server", "startseiten"];
+const REITER = ["container", "vorlage", "server", "startseiten", "termine", "moderation"];
 function zeigeReiter(name) {
   if (!REITER.includes(name)) name = "container";
   document.querySelectorAll("[data-reiter]").forEach((b) => b.setAttribute("aria-selected", String(b.dataset.reiter === name)));
@@ -83,6 +83,8 @@ async function start() {
   $("#benutzer").textContent = ICH.benutzer;
   await ladeStatus();
   await ladePc();
+  await ladeTermine();
+  await ladeModeration();
   await ladeAuftraege(true);
   clearInterval(statusTimer);
   statusTimer = setInterval(ladeStatus, 15000);
@@ -329,6 +331,200 @@ $("#pc-speichern").addEventListener("click", async () => {
     zeigeAuftrag(r.auftrag.id);
   } catch (e) { meldung(e.message, true); }
 });
+
+// ---------------------------------------------------------------- Termine: Dokumentations-Knoepfe auf den Teilnehmerseiten
+const ART_NAME = { s1: "S1", r1: "R1", r2: "R2" };
+const MONATE = ["Januar", "Februar", "März", "April", "Mai", "Juni", "Juli", "August", "September", "Oktober", "November", "Dezember"];
+const WTAGE = ["Mo", "Di", "Mi", "Do", "Fr", "Sa", "So"];
+let DOKU = { offiziell: true, eigene: "kalender", termine: {}, heute: "" }, dokuGeaendert = false;
+let pinsel = "s1", kalMonat = null, ziehen = null;   // ziehen = Wert, der beim Ziehen gesetzt wird (null = nicht am Ziehen)
+
+const iso = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+const ausIso = (s) => { const [j, m, t] = s.split("-").map(Number); return new Date(j, m - 1, t); };
+const kurzDatum = (s) => { const d = ausIso(s); return `${WTAGE[(d.getDay() + 6) % 7]} ${String(d.getDate()).padStart(2, "0")}.${String(d.getMonth() + 1).padStart(2, "0")}.${d.getFullYear()}`; };
+
+async function ladeTermine() {
+  try { DOKU = await api("/api/termine"); } catch (e) { return; }
+  dokuGeaendert = false;
+  if (!kalMonat) { const h = DOKU.heute ? ausIso(DOKU.heute) : new Date(); kalMonat = new Date(h.getFullYear(), h.getMonth(), 1); }
+  $("#doku-offiziell").checked = DOKU.offiziell;
+  document.querySelectorAll("input[name=doku-eigene]").forEach((r) => (r.checked = r.value === DOKU.eigene));
+  zeichneTermine();
+}
+
+function dokuEinstellung() {
+  const r = document.querySelector("input[name=doku-eigene]:checked");
+  return { offiziell: $("#doku-offiziell").checked, eigene: r ? r.value : "kalender", termine: DOKU.termine };
+}
+
+function zeigeDokuStand() {
+  const e = dokuEinstellung();
+  const art = ART_NAME[e.eigene] || (e.eigene === "kalender" ? ART_NAME[e.termine[DOKU.heute]] : null);
+  const teile = [];
+  if (e.offiziell) teile.push("„Offizielle Dokumentation“");
+  if (art) teile.push(`„Unsere Dokumentation ${art}“`);
+  $("#doku-heute").replaceChildren(el("b", { text: `Heute (${DOKU.heute ? kurzDatum(DOKU.heute) : "?"}) sehen die Teilnehmer: ` }),
+    teile.length ? teile.join(" und ") : "keinen Dokumentations-Knopf",
+    ...(e.eigene === "kalender" && !art ? [el("span", { class: "hinweis", text: " (heute kein Termin eingetragen)" })] : []));
+  const text = dokuGeaendert ? "Nicht gespeichert." : (DOKU.veroeffentlicht === false ? "Die Teilnehmerseiten haben noch keine Einstellung (/doku.json fehlt): bitte speichern." : "");
+  document.querySelectorAll(".doku-stand").forEach((s) => { s.textContent = text; s.classList.toggle("fehler-text", dokuGeaendert); });
+}
+
+function setzeTag(tag, wert) {
+  if (wert) DOKU.termine[tag] = wert; else delete DOKU.termine[tag];
+  dokuGeaendert = true;
+}
+
+function zeichneMonat(tabelle, erster) {
+  tabelle.replaceChildren();
+  tabelle.append(el("caption", { text: `${MONATE[erster.getMonth()]} ${erster.getFullYear()}` }));
+  tabelle.append(el("tr", {}, ...WTAGE.map((w, i) => el("th", { text: w, class: i > 4 ? "we" : "" }))));
+  const d = new Date(erster); d.setDate(1 - ((erster.getDay() + 6) % 7));   // Montag der ersten Woche
+  for (let w = 0; w < 6; w++) {
+    const tr = el("tr", {});
+    for (let i = 0; i < 7; i++) {
+      const tag = iso(d), art = DOKU.termine[tag], imMonat = d.getMonth() === erster.getMonth();
+      const td = el("td", { class: ["tag", imMonat ? "" : "fremd-monat", i > 4 ? "we" : "", tag === DOKU.heute ? "heute" : "", art ? "art " + art : ""].join(" ").trim() },
+        el("span", { class: "nr", text: d.getDate() }), art ? el("span", { class: "kz", text: ART_NAME[art] }) : null);
+      td.dataset.tag = tag;
+      td.title = kurzDatum(tag) + (art ? ": " + ART_NAME[art] : "");
+      tr.append(td); d.setDate(d.getDate() + 1);
+    }
+    tabelle.append(tr);
+  }
+}
+
+function zeichneTermine() {
+  const m2 = new Date(kalMonat.getFullYear(), kalMonat.getMonth() + 1, 1);
+  zeichneMonat($("#kal-1"), kalMonat); zeichneMonat($("#kal-2"), m2);
+  $("#kal-monat").textContent = `${MONATE[kalMonat.getMonth()]} – ${MONATE[m2.getMonth()]} ${m2.getFullYear()}`;
+  document.querySelectorAll("[data-pinsel]").forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.pinsel === pinsel)));
+  // Naechste Termine: zusammenhaengende Tage gleicher Art als Block (Wochenenden dazwischen zaehlen nicht als Luecke)
+  const liste = $("#kal-liste"); liste.replaceChildren();
+  const tage = Object.keys(DOKU.termine).filter((t) => t >= (DOKU.heute || "")).sort();
+  const bloecke = [];
+  const nurWochenendeDazwischen = (von, bis) => {
+    const z = ausIso(von); z.setDate(z.getDate() + 1);
+    for (; iso(z) < bis; z.setDate(z.getDate() + 1)) if ((z.getDay() + 6) % 7 < 5) return false;
+    return true;
+  };
+  for (const t of tage) {
+    const b = bloecke[bloecke.length - 1], art = DOKU.termine[t];
+    if (b && b.art === art && nurWochenendeDazwischen(b.bis, t)) { b.bis = t; b.n++; }
+    else bloecke.push({ art, von: t, bis: t, n: 1 });
+  }
+  if (!bloecke.length) liste.append(el("p", { class: "hinweis", text: "Keine kommenden Termine eingetragen." }));
+  for (const b of bloecke.slice(0, 12)) {
+    const z = el("div", { class: "kal-block" },
+      el("span", { class: "art " + b.art, text: ART_NAME[b.art] }),
+      el("span", { text: b.von === b.bis ? kurzDatum(b.von) : `${kurzDatum(b.von)} – ${kurzDatum(b.bis)}` }),
+      el("span", { class: "hinweis", text: `${b.n} Tag${b.n === 1 ? "" : "e"}` }));
+    z.addEventListener("click", () => { const d = ausIso(b.von); kalMonat = new Date(d.getFullYear(), d.getMonth(), 1); zeichneTermine(); });
+    liste.append(z);
+  }
+  zeigeDokuStand();
+}
+
+// Klick bzw. Ziehen ueber die Tage
+document.querySelectorAll(".kal").forEach((t) => {
+  t.addEventListener("pointerdown", (ev) => {
+    const td = ev.target.closest("td.tag"); if (!td) return;
+    ev.preventDefault();
+    ziehen = DOKU.termine[td.dataset.tag] === pinsel ? "" : pinsel;   // gleiche Farbe nochmal = leeren
+    setzeTag(td.dataset.tag, ziehen); zeichneTermine();
+  });
+  t.addEventListener("pointerover", (ev) => {
+    if (ziehen === null) return;
+    const td = ev.target.closest("td.tag"); if (!td) return;
+    if ((DOKU.termine[td.dataset.tag] || "") !== ziehen) { setzeTag(td.dataset.tag, ziehen); zeichneTermine(); }
+  });
+});
+window.addEventListener("pointerup", () => (ziehen = null));
+document.querySelectorAll("[data-pinsel]").forEach((b) => b.addEventListener("click", () => { pinsel = b.dataset.pinsel; zeichneTermine(); }));
+const blaettern = (n) => { kalMonat = new Date(kalMonat.getFullYear(), kalMonat.getMonth() + n, 1); zeichneTermine(); };
+$("#kal-zurueck").addEventListener("click", () => blaettern(-1));
+$("#kal-vor").addEventListener("click", () => blaettern(1));
+$("#kal-heute").addEventListener("click", () => { const h = DOKU.heute ? ausIso(DOKU.heute) : new Date(); kalMonat = new Date(h.getFullYear(), h.getMonth(), 1); zeichneTermine(); });
+$("#doku-offiziell").addEventListener("change", () => { dokuGeaendert = true; zeigeDokuStand(); });
+document.querySelectorAll("input[name=doku-eigene]").forEach((r) => r.addEventListener("change", () => { dokuGeaendert = true; zeigeDokuStand(); }));
+document.querySelectorAll(".doku-speichern").forEach((b) => b.addEventListener("click", async () => {
+  try {
+    DOKU = await api("/api/termine", dokuEinstellung());
+    dokuGeaendert = false; zeichneTermine();
+    meldung(DOKU.veroeffentlicht ? "Gespeichert. Die Teilnehmerseiten zeigen es nach spätestens 30 Sekunden." : "Gespeichert, aber nicht veröffentlicht: Webordner fehlt (Startseite neu erzeugen).", !DOKU.veroeffentlicht);
+  } catch (e) { meldung(e.message, true); }
+}));
+window.addEventListener("beforeunload", (ev) => { if (dokuGeaendert || modGeaendert) { ev.preventDefault(); ev.returnValue = ""; } });
+
+// ---------------------------------------------------------------- Moderation: Namen und E-Mail auf den Startseiten
+let MOD = [], modGeaendert = false;
+const MAIL_OK = /^[^@\s<>"'()]{1,64}@[A-Za-z0-9.-]{1,190}\.[A-Za-z]{2,24}$/;
+
+async function ladeModeration() {
+  try { const d = await api("/api/moderation"); MOD = d.moderatoren; modVeroeffentlicht = d.veroeffentlicht; } catch (e) { return; }
+  modGeaendert = false; zeichneModeration();
+}
+let modVeroeffentlicht = true;
+
+function modAusFeldern() {
+  document.querySelectorAll("#mod-tabelle tbody tr").forEach((tr, i) => {
+    MOD[i].name = tr.querySelector(".mod-name").value.trim();
+    MOD[i].email = tr.querySelector(".mod-mail").value.trim();
+  });
+}
+
+function zeichneModeration() {
+  const tb = $("#mod-tabelle tbody");
+  tb.replaceChildren(...MOD.map((m, i) => {
+    const name = el("input", { class: "mod-name", value: m.name, maxLength: 80, placeholder: "Vorname Nachname" });
+    const mail = el("input", { class: "mod-mail", value: m.email, maxLength: 120, placeholder: "name@beispiel.de", type: "email" });
+    name.setAttribute("aria-label", `Name Zeile ${i + 1}`); mail.setAttribute("aria-label", `E-Mail Zeile ${i + 1}`);
+    const schalter = el("button", { class: "schalter" + (m.aktiv ? " an" : ""), type: "button", text: m.aktiv ? "aktiv" : "inaktiv",
+      title: m.aktiv ? "Klick: nicht mehr anzeigen" : "Klick: auf den Startseiten anzeigen" });
+    schalter.setAttribute("role", "switch"); schalter.setAttribute("aria-checked", String(m.aktiv));
+    schalter.addEventListener("click", () => {
+      modAusFeldern();
+      if (!MOD[i].name) { meldung(`Zeile ${i + 1}: Bitte zuerst einen Namen eintragen.`, true); return; }
+      MOD[i].aktiv = !MOD[i].aktiv; speichereModeration(true);
+    });
+    const hoch = el("button", { class: "leise pfeil", type: "button", text: "▲", title: "nach oben (speichert sofort)", disabled: i === 0 });
+    const runter = el("button", { class: "leise pfeil", type: "button", text: "▼", title: "nach unten (speichert sofort)", disabled: i === MOD.length - 1 });
+    hoch.setAttribute("aria-label", `Zeile ${i + 1} nach oben`); runter.setAttribute("aria-label", `Zeile ${i + 1} nach unten`);
+    const tausche = (j) => { modAusFeldern(); [MOD[i], MOD[j]] = [MOD[j], MOD[i]]; speichereModeration(true); };
+    hoch.addEventListener("click", () => tausche(i - 1));
+    runter.addEventListener("click", () => tausche(i + 1));
+    const leeren = el("button", { class: "leise", type: "button", text: "leeren", title: "Zeile leeren" });
+    leeren.addEventListener("click", () => { MOD[i] = { name: "", email: "", aktiv: false }; modGeaendert = true; zeichneModeration(); });
+    for (const f of [name, mail]) f.addEventListener("input", () => { modGeaendert = true; zeigeModStand(); });
+    return el("tr", { class: m.aktiv ? "aktiv" : "" }, el("td", { text: String(i + 1) }), el("td", {}, name), el("td", {}, mail),
+      el("td", {}, schalter), el("td", { class: "pfeile" }, hoch, runter), el("td", {}, leeren));
+  }));
+  zeigeModStand();
+}
+
+function zeigeModStand() {
+  const aktiv = MOD.filter((m) => m.aktiv && m.name);
+  $("#mod-vorschau").replaceChildren(el("b", { text: "Auf den Startseiten: " }),
+    aktiv.length ? aktiv.map((m) => m.name + (m.email ? ` (${m.email})` : "")).join(", ") : "niemand (Bereich „Moderation“ wird ausgeblendet)");
+  const s = $("#mod-stand");
+  s.textContent = modGeaendert ? "Nicht gespeichert." : (modVeroeffentlicht === false ? "Die Startseiten haben noch keine Liste (/moderation.json fehlt): bitte speichern." : "");
+  s.classList.toggle("fehler-text", modGeaendert);
+}
+
+async function speichereModeration(felderSchonGelesen) {
+  if (felderSchonGelesen !== true) modAusFeldern();
+  for (const [i, m] of MOD.entries()) {
+    if (m.email && !MAIL_OK.test(m.email)) { zeichneModeration(); return meldung(`Zeile ${i + 1}: Ungültige E-Mail-Adresse.`, true); }
+    if (m.email && !m.name) { zeichneModeration(); return meldung(`Zeile ${i + 1}: Bitte auch einen Namen eintragen.`, true); }
+    if (!m.name) m.aktiv = false;
+  }
+  try {
+    const d = await api("/api/moderation", { moderatoren: MOD });
+    MOD = d.moderatoren; modVeroeffentlicht = d.veroeffentlicht; modGeaendert = false; zeichneModeration();
+    meldung(d.veroeffentlicht ? "Gespeichert. Die Startseiten zeigen es nach spätestens 30 Sekunden." : "Gespeichert, aber nicht veröffentlicht: Webordner fehlt (Startseite neu erzeugen).", !d.veroeffentlicht);
+  } catch (e) { meldung(e.message, true); await ladeModeration(); }
+}
+$("#mod-speichern").addEventListener("click", () => speichereModeration());
 
 // ---------------------------------------------------------------- Aktionen
 function frage(titel, text, wort) {
