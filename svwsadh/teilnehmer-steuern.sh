@@ -27,13 +27,21 @@ for n in $LISTE; do
   case "$AKTION" in
     start)
       if [ "$st" = "running" ]; then log "Teilnehmer $n laeuft bereits."
-      else log "Starte Teilnehmer $n (Container $id) ..."; pct start "$id" || FEHLER=1; fi ;;
+      else
+        if netz_direkt && ip_antwortet "$(tn_ip "$n")"; then
+          log "FEHLER: Adresse $(tn_ip "$n") antwortet im Netz - Teilnehmer $n wird nicht gestartet."; FEHLER=1; continue
+        fi
+        log "Starte Teilnehmer $n (Container $id) ..."; pct start "$id" || FEHLER=1
+      fi ;;
     stop)
       if [ "$st" != "running" ]; then log "Teilnehmer $n ist bereits gestoppt."
       else log "Stoppe Teilnehmer $n (Container $id) ..."; pct shutdown "$id" --timeout 60 || pct stop "$id" || FEHLER=1; fi ;;
     neustart)
       log "Starte Teilnehmer $n (Container $id) neu ..."
       if [ "$st" = "running" ]; then pct shutdown "$id" --timeout 60 || pct stop "$id" || true; fi
+      if netz_direkt && ip_antwortet "$(tn_ip "$n")"; then
+        log "FEHLER: Adresse $(tn_ip "$n") antwortet im Netz - Teilnehmer $n wird nicht gestartet."; FEHLER=1; continue
+      fi
       pct start "$id" || FEHLER=1 ;;
     loeschen)
       log "Loesche Teilnehmer $n (Container $id) ..."

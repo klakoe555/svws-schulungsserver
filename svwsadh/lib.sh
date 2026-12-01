@@ -17,21 +17,35 @@ for _v in CT_ROOT_PASSWORT MARIADB_ROOT_PASSWORT KEYSTORE_PASSWORT DNS; do
 done
 unset _v
 
+# --- Netz-Modus ----------------------------------------------------------
+# nat    = eigene Bridge (BRIDGE) mit NAT, Teilnehmer erreichbar ueber SERVER_IP + Port (bisherige Variante)
+# direkt = Container haengen direkt an der vorhandenen Bridge (BRIDGE, z. B. vmbr0) und haben eine eigene
+#          Adresse im Schulnetz; Teilnehmer n erreichbar unter tn_ip(n) mit den Standard-Ports 8443/3306/8444/8445.
+#          Am Host wird dabei nichts am Netz geaendert (keine Bridge, kein NAT, keine Portweiterleitung).
+NETZ_MODUS=${NETZ_MODUS:-nat}
+NETZ_MASKE=${NETZ_MASKE:-24}            # Praefixlaenge der Container-Adressen (direkt im Schulnetz z. B. 8)
+TN_IP_BASIS=${TN_IP_BASIS:-100}         # Teilnehmer n -> NETZ_PREFIX.(TN_IP_BASIS + n)
+VORLAGE_IP_ENDE=${VORLAGE_IP_ENDE:-200} # Vorlage -> NETZ_PREFIX.VORLAGE_IP_ENDE
+IP_ALT_IDS=${IP_ALT_IDS:-}              # ausgeschaltete Alt-Gaeste, deren eingetragene IP ignoriert wird (nur solange sie NICHT laufen)
+netz_direkt() { [ "$NETZ_MODUS" = "direkt" ]; }
+
 # Teilnehmernummer (1..ANZAHL) -> Container-ID, IP, Ports, Name
 tn_id()   { echo $(( ERSTE_ID + $1 - 1 )); }
-tn_ip()   { echo "$NETZ_PREFIX.$(( 100 + $1 ))"; }
+tn_ip()   { echo "$NETZ_PREFIX.$(( TN_IP_BASIS + $1 ))"; }
 tn_name() { printf '%s%02d' "$NAME_PREFIX" "$1"; }
-tn_svws_port() { echo $(( SVWS_PORT_BASIS + $1 )); }
-tn_db_port()   { echo $(( DB_PORT_BASIS + $1 )); }
+# Adresse, unter der die Teilnehmer-PCs Teilnehmer n erreichen (nat: Proxmox-Host, direkt: der Container selbst)
+tn_adresse() { if netz_direkt; then tn_ip "$1"; else echo "$SERVER_IP"; fi; }
+tn_svws_port() { if netz_direkt; then echo 8443; else echo $(( SVWS_PORT_BASIS + $1 )); fi; }
+tn_db_port()   { if netz_direkt; then echo 3306; else echo $(( DB_PORT_BASIS + $1 )); fi; }
 # Konferenzuebersicht (SVWS-Conference): Host-Port KONFERENZ_PORT_BASIS+n -> Container:8444
 KONFERENZ_VERSION=${KONFERENZ_VERSION:-}
 KONFERENZ_PORT_BASIS=${KONFERENZ_PORT_BASIS:-8500}
-tn_konf_port() { echo $(( KONFERENZ_PORT_BASIS + $1 )); }
+tn_konf_port() { if netz_direkt; then echo 8444; else echo $(( KONFERENZ_PORT_BASIS + $1 )); fi; }
 # WeNoM (Web-Noten-Manager, Version = SVWS_VERSION): Host-Port WENOM_PORT_BASIS+n -> Container:8445
 WENOM=${WENOM:-nein}
 WENOM_PORT_BASIS=${WENOM_PORT_BASIS:-8600}
-tn_wenom_port() { echo $(( WENOM_PORT_BASIS + $1 )); }
-vorlage_ip() { echo "$NETZ_PREFIX.200"; }
+tn_wenom_port() { if netz_direkt; then echo 8445; else echo $(( WENOM_PORT_BASIS + $1 )); fi; }
+vorlage_ip() { echo "$NETZ_PREFIX.$VORLAGE_IP_ENDE"; }
 
 ct_existiert() { pct status "$1" >/dev/null 2>&1; }
 ist_template() { pct config "$1" 2>/dev/null | grep -q '^template: 1'; }
@@ -64,6 +78,20 @@ konfig_pruefen() {
     id_geschuetzt "$id" && fehler "Teilnehmer $n haette ID $id - die steht in GESCHUETZTE_IDS. ERSTE_ID/ANZAHL in schulung.conf aendern."
     [ "$id" = "$VORLAGE_ID" ] && fehler "Teilnehmer $n haette die ID der Vorlage ($VORLAGE_ID)."
   done
+  case "$NETZ_MODUS" in nat|direkt) ;; *) fehler "NETZ_MODUS muss nat oder direkt sein (ist: $NETZ_MODUS).";; esac
+  [[ "$NETZ_MASKE" =~ ^[0-9]+$ ]] && (( NETZ_MASKE >= 8 && NETZ_MASKE <= 30 )) || fehler "NETZ_MASKE ungueltig: $NETZ_MASKE"
+  (( VORLAGE_IP_ENDE >= 1 && VORLAGE_IP_ENDE <= 254 )) || fehler "VORLAGE_IP_ENDE ungueltig: $VORLAGE_IP_ENDE"
+  local letzte=$(( TN_IP_BASIS + ANZAHL ))
+  (( TN_IP_BASIS >= 0 && letzte <= 254 )) || fehler "Teilnehmer-Adressen $NETZ_PREFIX.$(( TN_IP_BASIS + 1 ))-$letzte passen nicht ins Netz (TN_IP_BASIS/ANZAHL)."
+  if (( VORLAGE_IP_ENDE > TN_IP_BASIS && VORLAGE_IP_ENDE <= letzte )); then
+    fehler "Vorlage-Adresse $(vorlage_ip) liegt im Bereich der Teilnehmer ($(tn_ip 1)-$(tn_ip "$ANZAHL")). TN_IP_BASIS/ANZAHL/VORLAGE_IP_ENDE aendern."
+  fi
+  if netz_direkt; then
+    for n in $(seq 1 "$ANZAHL"); do
+      [ "$(tn_ip "$n")" = "$SERVER_IP" ] && fehler "Teilnehmer $n haette die Adresse des Proxmox-Hosts ($SERVER_IP)."
+    done
+    [ "$(vorlage_ip)" = "$SERVER_IP" ] && fehler "Die Vorlage haette die Adresse des Proxmox-Hosts ($SERVER_IP)."
+  fi
   return 0
 }
 konfig_pruefen
@@ -78,17 +106,39 @@ port_belegt() {
 }
 
 # Ist die IP schon einem anderen Gast zugeordnet? $1 = IP, $2 = eigene ID (wird ignoriert)
+# Gaeste aus IP_ALT_IDS zaehlen nur, solange sie laufen (sie werden nicht mehr gestartet und spaeter geloescht).
 ip_belegt() {
   local ip=$1 eigene=${2:-} f id
   for f in /etc/pve/nodes/*/lxc/*.conf /etc/pve/nodes/*/qemu-server/*.conf; do
     [ -f "$f" ] || continue
     id=$(basename "$f" .conf); [ "$id" = "$eigene" ] && continue
-    grep -qE "(^net[0-9]+:.*|^ipconfig[0-9]+: )ip=$ip/" "$f" && return 0
+    grep -qE "(^net[0-9]+:.*|^ipconfig[0-9]+: )ip=$ip/" "$f" || continue
+    if [[ " $IP_ALT_IDS " == *" $id "* ]] && ! gast_laeuft "$id" "$f"; then continue; fi
+    return 0
   done
   return 1
 }
+# Laeuft der Gast $1 (Konfigurationsdatei $2)?
+gast_laeuft() {
+  local st
+  case "$2" in
+    */lxc/*) st=$(pct status "$1" 2>/dev/null | awk '{print $2}') ;;
+    *)       st=$(qm status "$1" 2>/dev/null | awk '{print $2}') ;;
+  esac
+  [ "$st" = "running" ]
+}
+# Antwortet die IP im Netz (ein Geraet benutzt sie gerade)?
+ip_antwortet() { ping -c 2 -W 1 -q "$1" >/dev/null 2>&1; }
+# Vor dem Anlegen/Starten eines Containers mit Adresse $1: darf weder vergeben noch im Netz aktiv sein
+ip_frei_oder_fehler() {
+  local ip=$1 id=$2 was=$3
+  ip_belegt "$ip" "$id" && fehler "IP $ip ist schon einem anderen Gast zugeordnet - $was wird nicht angelegt/gestartet."
+  ip_antwortet "$ip" && fehler "IP $ip antwortet im Netz (ein anderes Geraet benutzt sie) - $was wird nicht angelegt/gestartet."
+  return 0
+}
 
 ports_pruefen() {
+  netz_direkt && return 0   # direkt: keine Ports auf dem Host
   local n=$1 ip; ip=$(tn_ip "$n")
   port_belegt "$(tn_svws_port "$n")" "$ip" && fehler "Host-Port $(tn_svws_port "$n") ist schon belegt (Teilnehmer $n). SVWS_PORT_BASIS aendern."
   port_belegt "$(tn_db_port "$n")" "$ip" && fehler "Host-Port $(tn_db_port "$n") ist schon belegt (Teilnehmer $n). DB_PORT_BASIS aendern."
@@ -103,6 +153,7 @@ ports_pruefen() {
 
 # Speicher "local" muss Snippets (Hookscript) aufnehmen koennen
 snippets_aktivieren() {
+  netz_direkt && return 0   # direkt: kein Hookscript noetig, Speicher bleibt unveraendert
   local inhalt
   inhalt=$(pvesh get /storage/$SNIPPET_STORAGE --output-format json | sed -n 's/.*"content":"\([^"]*\)".*/\1/p')
   if [[ ",$inhalt," != *",snippets,"* ]]; then
@@ -121,7 +172,7 @@ gast() {
 warte_auf_netz() {
   local id=$1 max=${2:-120} i=0
   until gast "$id" "getent hosts github.com" >/dev/null 2>&1; do
-    (( i += 2 )); (( i > max )) && fehler "Container $id hat keinen Internetzugang (NAT/DNS pruefen)"
+    (( i += 2 )); (( i > max )) && fehler "Container $id hat keinen Internetzugang ($(netz_direkt && echo "Gateway $GATEWAY, DNS $DNS, ggf. Freigabe im IServ" || echo "NAT/DNS") pruefen)"
     sleep 2
   done
 }
@@ -136,13 +187,14 @@ warte_auf_svws() {
 
 # Hookscript: setzt beim Start eines Teilnehmer-Containers die Portweiterleitungen auf dem Host
 hookscript_schreiben() {
+  netz_direkt && return 0   # direkt: keine Portweiterleitungen
   cat > "$SNIPPET_DIR/svws-tn-hook.sh" <<HOOK
 #!/bin/bash
 # Proxmox-Hookscript der SVWS-Schulung (erzeugt von lib.sh)
 VMID=\$1; PHASE=\$2
 [ "\$PHASE" = "post-start" ] || exit 0
 N=\$(( VMID - $ERSTE_ID + 1 ))
-IP=$NETZ_PREFIX.\$(( 100 + N ))
+IP=$NETZ_PREFIX.\$(( $TN_IP_BASIS + N ))
 regel() { iptables -w -t nat -C PREROUTING "\$@" 2>/dev/null || iptables -w -t nat -A PREROUTING "\$@"; }
 regel -m addrtype --dst-type LOCAL -p tcp --dport \$(( $SVWS_PORT_BASIS + N )) -j DNAT --to-destination \$IP:8443
 regel -m addrtype --dst-type LOCAL -p tcp --dport \$(( $DB_PORT_BASIS + N )) -j DNAT --to-destination \$IP:3306
@@ -158,12 +210,16 @@ tn_anlegen() {
   local n=$1 id ip name
   id=$(tn_id "$n"); ip=$(tn_ip "$n"); name=$(tn_name "$n")
   id_belegt "$id" && fehler "ID $id ist bereits vergeben - Teilnehmer $n wird nicht angelegt."
-  ip_belegt "$ip" "$id" && fehler "IP $ip ist schon einem anderen Gast zugeordnet - Teilnehmer $n wird nicht angelegt."
+  ip_frei_oder_fehler "$ip" "$id" "Teilnehmer $n"
   ports_pruefen "$n"
-  log "Teilnehmer $n: Container $id ($name), IP $ip, SVWS-Port $(tn_svws_port "$n"), DB-Port $(tn_db_port "$n")"
+  log "Teilnehmer $n: Container $id ($name), IP $ip, SVWS $(tn_adresse "$n"):$(tn_svws_port "$n"), DB-Port $(tn_db_port "$n")"
   pct clone "$VORLAGE_ID" "$id" --hostname "$name" --description "$MARKER Teilnehmer $n" >/dev/null
-  pct set "$id" --net0 "name=eth0,bridge=$BRIDGE,ip=$ip/24,gw=$GATEWAY" \
-    --onboot 1 --hookscript "$SNIPPET_STORAGE:snippets/svws-tn-hook.sh" >/dev/null
+  if netz_direkt; then
+    pct set "$id" --net0 "name=eth0,bridge=$BRIDGE,ip=$ip/$NETZ_MASKE,gw=$GATEWAY" --onboot 1 >/dev/null
+  else
+    pct set "$id" --net0 "name=eth0,bridge=$BRIDGE,ip=$ip/$NETZ_MASKE,gw=$GATEWAY" \
+      --onboot 1 --hookscript "$SNIPPET_STORAGE:snippets/svws-tn-hook.sh" >/dev/null
+  fi
   pct start "$id"
   konferenz_sicherstellen "$id"
   wenom_sicherstellen "$id"
@@ -190,6 +246,7 @@ konferenz_sicherstellen() {
 }
 # Portweiterleitung fuer einen laufenden Teilnehmer sofort setzen (das Hookscript wirkt erst beim naechsten Start)
 konferenz_weiterleitung() {
+  netz_direkt && return 0
   local n=$1 ip port; ip=$(tn_ip "$n"); port=$(tn_konf_port "$n")
   iptables -w -t nat -C PREROUTING -m addrtype --dst-type LOCAL -p tcp --dport "$port" -j DNAT --to-destination "$ip:8444" 2>/dev/null ||
     iptables -w -t nat -A PREROUTING -m addrtype --dst-type LOCAL -p tcp --dport "$port" -j DNAT --to-destination "$ip:8444"
@@ -212,6 +269,7 @@ wenom_sicherstellen() {
   wenom_installieren "$id" || log "WARNUNG: WeNoM in Container $id nicht installiert (spaeter: ./wenom-aktualisieren.sh)"
 }
 wenom_weiterleitung() {
+  netz_direkt && return 0
   local n=$1 ip port; ip=$(tn_ip "$n"); port=$(tn_wenom_port "$n")
   iptables -w -t nat -C PREROUTING -m addrtype --dst-type LOCAL -p tcp --dport "$port" -j DNAT --to-destination "$ip:8445" 2>/dev/null ||
     iptables -w -t nat -A PREROUTING -m addrtype --dst-type LOCAL -p tcp --dport "$port" -j DNAT --to-destination "$ip:8445"

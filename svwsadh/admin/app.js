@@ -9,7 +9,7 @@ const ZUSTAND = { running: ["läuft", "gruen"], stopped: ["gestoppt", "grau"], f
 const AKTIONS_TEXT = {
   tn_zuruecksetzen: "Die Container werden gelöscht und frisch aus der Vorlage geklont. Alle Änderungen der Teilnehmer gehen verloren.",
   tn_loeschen: "Die Container werden gelöscht. Alle Änderungen gehen verloren.",
-  netz: "Prüft das interne Netz. Steht in schulung.conf NETZ_VORHANDEN=nein, wird die Bridge neu angelegt.",
+  netz: "Prüft das Netz. Im Modus direkt (schulung.conf NETZ_MODUS=direkt) wird nichts verändert; sonst wird bei NETZ_VORHANDEN=nein die Bridge neu angelegt.",
   web: "Erzeugt die Startseite und die Infoseiten unter http://<Server>/ neu (nginx wird neu gestartet).",
   vorlage_erstellen: "Legt den Vorlage-Container neu an und installiert MariaDB, SVWS und die gewählten Module (Konferenzübersicht, WeNoM) (ca. 5 Minuten). Geht nur, wenn es noch keine Vorlage gibt.",
   module_konferenz_aus: "Die Konferenzübersicht wird beim nächsten Bau der Vorlage und bei neuen Teilnehmern nicht mehr installiert. Vorhandene Container behalten sie.",
@@ -120,7 +120,7 @@ async function ladeStatus() {
   zeigeModule();
   zeichneSicherungen();
   $("#schutz-info").textContent = `Löschsperre: nur Container mit Vermerk „SVWS-Schulung“. Nie angefasst: ${STATUS.geschuetzt.join(", ") || "–"}.`;
-  $("#netz-knopf").textContent = STATUS.netz_vorhanden === "ja" ? "Netz prüfen" : "Netz einrichten";
+  $("#netz-knopf").textContent = (STATUS.netz_vorhanden === "ja" || STATUS.netz_modus === "direkt") ? "Netz prüfen" : "Netz einrichten";
   $("#stand").textContent = "Stand " + STATUS.zeit;
   $("#vd-link").hidden = !STATUS.verbindungsdateien;
   $("#vd-stand").textContent = STATUS.verbindungsdateien ? `Zuletzt erstellt: ${STATUS.verbindungsdateien}. Einzeln je Teilnehmer: Link „.con“ in der Tabelle.` : "Noch nicht erstellt.";
@@ -149,7 +149,7 @@ function zeigeModule() {
 }
 
 function modulZelle(z, art) {
-  const host = STATUS.server_ip || location.hostname;
+  const host = z.adresse || STATUS.server_ip || location.hostname;
   if (z.zustand !== "running") return el("span", { class: "mono leise-text", text: ":" + (art === "konf" ? z.konf_port : z.wenom_port) });
   const m = z.module || {};
   const da = art === "konf" ? m.konferenz : m.wenom;
@@ -170,7 +170,7 @@ function zeichneTabelle() {
     const haken = el("input", { type: "checkbox", checked: auswahl.has(z.n), disabled: z.zustand === "fremd" });
     haken.setAttribute("aria-label", "Teilnehmer " + z.n);
     haken.addEventListener("change", () => { haken.checked ? auswahl.add(z.n) : auswahl.delete(z.n); zeigeAuswahl(); });
-    const host = STATUS.server_ip || location.hostname;
+    const host = z.adresse || STATUS.server_ip || location.hostname;
     const url = `https://${host}:${z.svws_port}`;
     const svws = z.zustand !== "running" ? "–" : (z.svws ? el("span", { class: "punkt gruen", text: "bereit" }) : el("span", { class: "punkt gelb", text: "startet…" }));
     const ram = z.ram != null ? `${z.ram} MB` : "–";

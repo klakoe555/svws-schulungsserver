@@ -5,6 +5,17 @@
 source "$(dirname "$0")/lib.sh"
 KENNUNG="# $MARKER: internes Netz der Teilnehmer"
 
+# Modus direkt: Container haengen an der vorhandenen Bridge - hier wird NUR geprueft, nichts geaendert
+if netz_direkt; then
+  ip link show "$BRIDGE" >/dev/null 2>&1 || fehler "Bridge $BRIDGE fehlt (NETZ_MODUS=direkt)."
+  ip -4 addr show "$BRIDGE" | grep -q "inet $SERVER_IP/" || log "WARNUNG: SERVER_IP $SERVER_IP liegt nicht auf $BRIDGE."
+  ip -4 route show default | grep -q "via $GATEWAY " || log "WARNUNG: Standard-Gateway des Hosts ist nicht $GATEWAY."
+  ping -c 1 -W 2 -q "$GATEWAY" >/dev/null 2>&1 || fehler "Gateway $GATEWAY antwortet nicht."
+  log "Modus direkt: Container bekommen $(tn_ip 1)-$(tn_ip "$ANZAHL") (Vorlage $(vorlage_ip)) an $BRIDGE, Gateway $GATEWAY."
+  log "Am Netz des Hosts wurde nichts geaendert (keine Bridge, kein NAT, /etc/network/interfaces unberuehrt)."
+  exit 0
+fi
+
 # Vorhandenes Netz mitbenutzen: nur pruefen, nichts aendern
 if [ "${NETZ_VORHANDEN:-nein}" = "ja" ]; then
   ip link show "$BRIDGE" >/dev/null 2>&1 || fehler "Bridge $BRIDGE fehlt (NETZ_VORHANDEN=ja)."

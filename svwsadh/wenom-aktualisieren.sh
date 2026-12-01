@@ -25,5 +25,5 @@ for n in $LISTE; do
   if [ "$(wenom_version "$id")" = "$SVWS_VERSION" ]; then log "Teilnehmer $n: WeNoM $SVWS_VERSION schon installiert."; continue; fi
   wenom_installieren "$id" || { log "FEHLER bei Teilnehmer $n"; FEHLER=1; }
 done
-log "Fertig. Adresse fuer Teilnehmer n: https://$SERVER_IP:$WENOM_PORT_BASIS+n  (z. B. https://$SERVER_IP:$(tn_wenom_port 1))"
+log "Fertig. Adresse fuer Teilnehmer 1: https://$(tn_adresse 1):$(tn_wenom_port 1) (Teilnehmer n entsprechend)"
 exit $FEHLER

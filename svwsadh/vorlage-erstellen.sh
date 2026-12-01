@@ -12,8 +12,19 @@ if id_belegt "$ID"; then
   fi
   fehler "ID $ID ist von einem anderen Gast belegt. VORLAGE_ID in schulung.conf aendern."
 fi
-ip_belegt "$IP" "$ID" && fehler "IP $IP ist schon einem anderen Gast zugeordnet."
+ip_frei_oder_fehler "$IP" "$ID" "Vorlage"
 ip link show "$BRIDGE" >/dev/null 2>&1 || fehler "Bridge $BRIDGE fehlt. Erst ./netz-einrichten.sh ausfuehren."
+
+# Adressen im Zertifikat: Proxmox-Host, im Modus direkt zusaetzlich alle moeglichen Teilnehmer-Adressen
+SAN_IPS="IP:${SERVER_IP}"
+PRUEF_IP=$SERVER_IP
+if netz_direkt; then
+  # alle Adressen, die Teilnehmer bekommen koennen (hoechstens 20, unterhalb der Vorlage-Adresse)
+  bis=$(( TN_IP_BASIS + 20 )); (( VORLAGE_IP_ENDE > TN_IP_BASIS && VORLAGE_IP_ENDE - 1 < bis )) && bis=$(( VORLAGE_IP_ENDE - 1 ))
+  (( bis > 254 )) && bis=254
+  for (( i = TN_IP_BASIS + 1; i <= bis; i++ )); do SAN_IPS+=",IP:${NETZ_PREFIX}.$i"; done
+  PRUEF_IP=$(tn_ip "$ANZAHL")
+fi
 
 log "Suche Container-Vorlage '$CT_VORLAGE_MUSTER' ..."
 pveam update >/dev/null || log "WARNUNG: pveam update meldet Fehler - nehme die vorhandene Liste"
@@ -29,7 +40,7 @@ log "Lege Container $ID an (IP $IP, $RAM_MB MB RAM)"
 pct create "$ID" "$VORLAGEN_SPEICHER:vztmpl/$TEMPLATE" \
   --hostname svws --cores "$CORES" --memory "$RAM_MB" --swap "$SWAP_MB" \
   --rootfs "$STORAGE:$DISK_GB" \
-  --net0 "name=eth0,bridge=$BRIDGE,ip=$IP/24,gw=$GATEWAY" --nameserver "$DNS" \
+  --net0 "name=eth0,bridge=$BRIDGE,ip=$IP/$NETZ_MASKE,gw=$GATEWAY" --nameserver "$DNS" \
   --unprivileged 1 --features nesting=1 --timezone Europe/Berlin \
   --password "$CT_ROOT_PASSWORT" \
   --description "$MARKER Vorlage (Debian 13, MariaDB, SVWS $SVWS_VERSION, Konferenz ${KONFERENZ_VERSION:-keine}, WeNoM $WENOM)" >/dev/null
@@ -81,17 +92,17 @@ chmod +x install-\$V.sh
 ./install-\$V.sh
 # Zertifikat fuer alle Namen/IPs, unter denen die Teilnehmer den Server erreichen
 # Vorhandenen Schulungs-Keystore wiederverwenden (dann bleibt SVWS-Schulung.cer auf den PCs gueltig),
-# aber nur, wenn er sich oeffnen laesst und fuer SERVER_IP ausgestellt ist.
+# aber nur, wenn er sich oeffnen laesst und fuer SERVER_IP bzw. (Modus direkt) die Teilnehmer-Adressen ausgestellt ist.
 KS=/etc/app/svws/conf/keystore/keystore
 ALT=/root/svws-install/keystore-alt
-if [ -f \$ALT ] && keytool -list -v -keystore \$ALT -alias svws -storepass ${KEYSTORE_PASSWORT} 2>/dev/null | grep -q "IPAddress: ${SERVER_IP}\$"; then
+if [ -f \$ALT ] && keytool -list -v -keystore \$ALT -alias svws -storepass ${KEYSTORE_PASSWORT} 2>/dev/null | grep -q "IPAddress: ${PRUEF_IP}\$"; then
   echo "Verwende vorhandenen Schulungs-Keystore"
   cp \$ALT \$KS
 else
 rm -f \$KS
 keytool -genkey -noprompt -alias svws -validity 3650 -keyalg RSA -keysize 2048 \\
   -dname "CN=${SERVER_NAME}, OU=Schulung, O=SVWS-Schulung, C=DE" \\
-  -ext "SAN=DNS:${SERVER_NAME},IP:${SERVER_IP},DNS:localhost,IP:127.0.0.1,DNS:svws" \\
+  -ext "SAN=DNS:${SERVER_NAME},${SAN_IPS},DNS:localhost,IP:127.0.0.1,DNS:svws" \\
   -keystore \$KS -storepass ${KEYSTORE_PASSWORT} -keypass ${KEYSTORE_PASSWORT}
 fi
 keytool -export -rfc -keystore \$KS -alias svws -file /root/SVWS-Schulung.cer -storepass ${KEYSTORE_PASSWORT}
@@ -109,7 +120,7 @@ pct push "$ID" "$TMP/cnf" /root/svws-install/90-schulung.cnf --perms 644
 pct push "$ID" "$TMP/run.sh" /root/svws-install/run.sh --perms 755
 KEYSTORE_DATEI="$SKRIPT_DIR/svws-keystore"
 if [ -f "$KEYSTORE_DATEI" ]; then
-  log "Gesicherter Keystore vorhanden - wird wiederverwendet, wenn er zu SERVER_IP $SERVER_IP passt"
+  log "Gesicherter Keystore vorhanden - wird wiederverwendet, wenn er $PRUEF_IP enthaelt"
   pct push "$ID" "$KEYSTORE_DATEI" /root/svws-install/keystore-alt --perms 600
 fi
 rm -rf "$TMP"

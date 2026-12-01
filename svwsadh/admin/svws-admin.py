@@ -51,6 +51,9 @@ def conf():
         "konf_basis": int(c.get("KONFERENZ_PORT_BASIS", "8500")),
         "wenom": c.get("WENOM", "nein"),
         "wenom_basis": int(c.get("WENOM_PORT_BASIS", "8600")),
+        "netz_modus": c.get("NETZ_MODUS", "nat"),
+        "tn_ip_basis": int(c.get("TN_IP_BASIS", "100")),
+        "vorlage_ip_ende": int(c.get("VORLAGE_IP_ENDE", "200")),
     }
 
 
@@ -175,9 +178,15 @@ def status_gesamt():
     zeilen = []
     for n in range(1, c["anzahl"] + 1):
         ctid = c["erste_id"] + n - 1
-        z = {"n": n, "id": ctid, "name": f"{c['prefix']}{n:02d}", "ip": f"{c['netz']}.{100 + n}",
-             "svws_port": c["svws_basis"] + n, "db_port": c["db_basis"] + n,
-             "konf_port": c["konf_basis"] + n, "wenom_port": c["wenom_basis"] + n}
+        ip = f"{c['netz']}.{c['tn_ip_basis'] + n}"
+        if c["netz_modus"] == "direkt":
+            # Container mit eigener Adresse im Schulnetz, Standard-Ports
+            z = {"n": n, "id": ctid, "name": f"{c['prefix']}{n:02d}", "ip": ip, "adresse": ip,
+                 "svws_port": 8443, "db_port": 3306, "konf_port": 8444, "wenom_port": 8445}
+        else:
+            z = {"n": n, "id": ctid, "name": f"{c['prefix']}{n:02d}", "ip": ip, "adresse": c["server_ip"],
+                 "svws_port": c["svws_basis"] + n, "db_port": c["db_basis"] + n,
+                 "konf_port": c["konf_basis"] + n, "wenom_port": c["wenom_basis"] + n}
         z.update(gast_status(ctid, c))
         zeilen.append(z)
     with ThreadPoolExecutor(max_workers=10) as ex:
@@ -186,7 +195,7 @@ def status_gesamt():
             z["svws"] = ok
         for z, m in zip(laufend, ex.map(lambda z: {"konferenz": "1.0.1", "wenom": True} if TESTMODUS else modul_stand(z["ip"]), laufend)):
             z["module"] = m
-    v = {"id": c["vorlage_id"], "ip": f"{c['netz']}.200"}
+    v = {"id": c["vorlage_id"], "ip": f"{c['netz']}.{c['vorlage_ip_ende']}"}
     v.update(gast_status(c["vorlage_id"], c))
     v["beschreibung"] = "" if TESTMODUS else beschreibung(c["vorlage_id"])
     host = {}
@@ -200,7 +209,7 @@ def status_gesamt():
     except Exception:
         pass
     return {"teilnehmer": zeilen, "vorlage": v, "host": host, "server_ip": c["server_ip"],
-            "anzahl": c["anzahl"], "geschuetzt": c["geschuetzt"], "netz_vorhanden": c["netz_vorhanden"],
+            "anzahl": c["anzahl"], "geschuetzt": c["geschuetzt"], "netz_vorhanden": c["netz_vorhanden"], "netz_modus": c["netz_modus"],
             "auftrag": AUFTRAEGE.laufend_id(), "verbindungsdateien": vd_stand(),
             "svws_version": c["svws_version"],
             "module": {"konferenz_version": c["konferenz_version"], "wenom": c["wenom"]},

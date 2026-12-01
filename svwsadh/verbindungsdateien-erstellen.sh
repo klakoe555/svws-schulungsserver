@@ -23,14 +23,14 @@ for n in $(seq 1 "$ANZAHL"); do
   nn=$(printf '%02d' "$n"); dir="$ZIEL/Tln_$nn"; mkdir -p "$dir"
   for s in "${SCHEMATA[@]}"; do
     printf '%s\r\n' "[SchILDconnection]" "ProviderName=MYSQL" "ProviderType=MARIADB" \
-      "Server=$SERVER_IP" "Port=$(tn_db_port "$n")" "Database=$s" "Username=$SCHEMA_BENUTZER" \
-      "Password=$PW" "SVWSServerURL=$SERVER_IP:$(tn_svws_port "$n")" > "$dir/${s}_Tln_$nn.con"
+      "Server=$(tn_adresse "$n")" "Port=$(tn_db_port "$n")" "Database=$s" "Username=$SCHEMA_BENUTZER" \
+      "Password=$PW" "SVWSServerURL=$(tn_adresse "$n"):$(tn_svws_port "$n")" > "$dir/${s}_Tln_$nn.con"
   done
 done
 cat > "$ZIEL/LIESMICH.txt" <<EOF
 SchILD3-Verbindungsdateien der SVWS-Schulung (erstellt $(date '+%d.%m.%Y %H:%M'))
 
-Teilnehmer n: Ordner Tln_nn, Datenbank-Port $DB_PORT_BASIS+n, SVWS-Port $SVWS_PORT_BASIS+n, Server $SERVER_IP
+$(if netz_direkt; then echo "Teilnehmer n: Ordner Tln_nn, Server $NETZ_PREFIX.($TN_IP_BASIS+n) (Teilnehmer 1 = $(tn_ip 1)), Datenbank-Port 3306, SVWS-Port 8443"; else echo "Teilnehmer n: Ordner Tln_nn, Datenbank-Port $DB_PORT_BASIS+n, SVWS-Port $SVWS_PORT_BASIS+n, Server $SERVER_IP"; fi)
 Benutzer: $SCHEMA_BENUTZER   Datenbanken: ${SCHEMATA[*]}
 
 Einrichtung am Teilnehmer-PC:

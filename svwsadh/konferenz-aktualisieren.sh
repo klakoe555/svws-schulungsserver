@@ -48,5 +48,5 @@ if ist_schulungs_ct "$VORLAGE_ID" && ist_template "$VORLAGE_ID"; then
   log "Hinweis: Die Vorlage $VORLAGE_ID (Template) enthaelt die Konferenzuebersicht erst nach dem naechsten Neubau."
   log "         Neue Teilnehmer bekommen sie trotzdem: teilnehmer-erstellen.sh installiert sie nach."
 fi
-log "Fertig. Adresse fuer Teilnehmer n: https://$SERVER_IP:$KONFERENZ_PORT_BASIS+n  (z. B. https://$SERVER_IP:$(tn_konf_port 1))"
+log "Fertig. Adresse fuer Teilnehmer 1: https://$(tn_adresse 1):$(tn_konf_port 1) (Teilnehmer n entsprechend)"
 exit $FEHLER

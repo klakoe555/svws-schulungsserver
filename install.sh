@@ -197,7 +197,12 @@ ACHTUNG=$(grep -c 'ACHTUNG' <<<"$PRUEF" || true)
 NAECHSTE="cd $ZIEL && ./netz-einrichten.sh && ./vorlage-erstellen.sh && ./backups-importieren.sh && ./vorlage-abschliessen.sh && ./teilnehmer-erstellen.sh alle && bash schild3-web.sh <Anzahl> && bash admin/admin-installieren.sh"
 if [ "$EINRICHTEN" = frage ]; then
   echo
-  echo "Die Einrichtung legt die Bridge $(wert BRIDGE "$CONF") mit NAT an, baut die Vorlage (ca. 15 Min., braucht Internet),"
+  if [ "$(wert NETZ_MODUS "$CONF")" = direkt ]; then
+    echo "Modus direkt: Am Netz des Hosts wird nichts geaendert. Die Container bekommen eigene Adressen an $(wert BRIDGE "$CONF")."
+    echo "Die Einrichtung baut die Vorlage (ca. 15 Min., braucht Internet),"
+  else
+    echo "Die Einrichtung legt die Bridge $(wert BRIDGE "$CONF") mit NAT an, baut die Vorlage (ca. 15 Min., braucht Internet),"
+  fi
   echo "legt $(wert ANZAHL "$CONF") Teilnehmer-Container an und installiert Startseite (Port 80) und Admin-Oberflaeche."
   [ "$ACHTUNG" -gt 0 ] && echo "pruefen.sh meldet $ACHTUNG Punkt(e) mit ACHTUNG - bitte erst ansehen."
   if [ "$TTY" = 1 ] && ja_nein "Jetzt einrichten?" n; then EINRICHTEN=ja; else EINRICHTEN=nein; fi

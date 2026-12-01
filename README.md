@@ -61,26 +61,28 @@ Laufende Container werden beim Aktualisieren nicht angefasst.
 | Einstellung | pve-test | svwsadh |
 |---|---|---|
 | `SERVER_NAME` / `SERVER_IP` | pve / 192.168.178.12 | pve / 10.100.1.100 |
-| internes Container-Netz | 10.10.10.0/24 (mit den alten Containern 200/201 geteilt, `NETZ_VORHANDEN=ja`) | **172.31.10.0/24**, wird neu angelegt (`NETZ_VORHANDEN=nein`) |
+| Netz der Container | 10.10.10.0/24 mit NAT (`NETZ_MODUS=nat`, mit den alten Containern 200/201 geteilt) | **`NETZ_MODUS=direkt`**: direkt an vmbr0 im Schulnetz 10.0.0.0/8, **keine** Änderung am Netz des Hosts (keine Bridge, kein NAT, keine Portweiterleitung) |
 | `ANZAHL` (Teilnehmer) | 20 (auf pve laufen 10) | 15 (= Teilnehmer-PCs) |
-| Container-IPs | 10.10.10.101–120, Vorlage .200 | 172.31.10.101–115, Vorlage .200 |
+| Container-IPs | 10.10.10.101–120, Vorlage .200 | **10.100.1.2–16** (Teilnehmer n = 10.100.1.(1+n), passend zu PC 10.10.207.(1+n)), Vorlage 10.100.1.20; 10.100.1.1 bleibt bei svwsadh |
+| Teilnehmer-Adresse | 192.168.178.12 : 8400+n / 3400+n | **eigene IP des Containers : 8443 / 3306** (Konferenz 8444, WeNoM 8445) |
 | `GESCHUETZTE_IDS` | 200 201 202 203 | alle vorhandenen Gäste auf pve (100, 302, 1001, 1002 svwsadh, 2001, 2002, 3001–3008, 3901–3913) |
 | `DNS` | 1.1.1.1 | DNS des Hosts (Schul-DNS), von install.sh eingetragen |
 | `ADMIN_NETZ` | 192.168.0.0/16 | Lehrer-PC 10.10.207.1, 10.100.1.0/24 und Schulungs-WLAN 10.254.0.0/16 (Referenten-Laptop) |
 | PC-Zuordnung | Testeintrag 192.168.178.27 = Tln 1 (nur auf pve) | 10.10.207.2–16 = Teilnehmer 1–15 |
 
-Gleich bleiben: Container-IDs (Vorlage 9000, Teilnehmer ab 101), Ports (SVWS 8400+n, MariaDB 3400+n, Konferenz 8500+n, WeNoM 8600+n), Software-Versionen.
+Gleich bleiben: Container-IDs (Vorlage 9000, Teilnehmer ab 101) und Software-Versionen. Die Ports 8400+n/3400+n/8500+n/8600+n gibt es nur im Modus `nat`.
 Die Änderungen an den Skripten selbst stehen in [svwsadh/AENDERUNGEN-svwsadh.md](svwsadh/AENDERUNGEN-svwsadh.md).
 
 ## Netz im Schulungsraum
 
 - Teilnehmer-PCs: 10.10.207.2–16 (= Teilnehmer 1–15), Lehrer-PC 10.10.207.1. Proxmox-Host pve: 10.100.1.100 (Netz 10.0.0.0/8, Gateway/DNS 10.0.0.1). Der bisherige SVWS-Server svwsadh läuft daneben als Container 1002 mit 10.100.1.1.
-- Zwischen 10.10.207.0/24 und 10.100.1.100 müssen diese TCP-Ports offen sein: **80** (Startseite), **8401–8415** (SVWS/SchILD3), **3401–3415** (MariaDB), **8501–8515** (Konferenzübersicht), **8601–8615** (WeNoM) – bei mehr Teilnehmern bis …20, **8450** (Admin-Oberfläche, vom Lehrer-PC und aus dem Schulungs-WLAN 10.254.x) und **8006** (Proxmox).
+- Teilnehmer-Container (Modus direkt): 10.100.1.2–16 = Teilnehmer 1–15 (CT 101–115), Vorlage CT 9000 = 10.100.1.20. Die alten, ausgeschalteten Container mit 10.100.1.1–13 (`IP_ALT_IDS`) blockieren das nicht, solange sie aus sind; vor jedem Anlegen/Starten prüfen die Skripte per Ping, dass die Adresse frei ist.
+- Von 10.10.207.0/24 zu **10.100.1.2–16** müssen diese TCP-Ports offen sein: **8443** (SVWS/SchILD3), **3306** (MariaDB), **8444** (Konferenzübersicht), **8445** (WeNoM). Zu **10.100.1.100**: **80** (Startseite), **8450** (Admin-Oberfläche, vom Lehrer-PC und aus dem Schulungs-WLAN 10.254.x) und **8006** (Proxmox).
 - Die persönliche Startseite je PC (`/start`) funktioniert nur, wenn der Server die echten PC-Adressen sieht. Zwischen Schulungsraum und Server darf also kein NAT liegen.
 
 ## Nach der Einrichtung
 
-- **Zertifikat:** `vorlage-erstellen.sh` erzeugt ein neues Zertifikat für `pve` und `10.100.1.100`. Die Datei `/root/schulung/SVWS-Schulung.cer` muss auf jedem Teilnehmer-PC als vertrauenswürdige Stammzertifizierungsstelle importiert werden. Sie steht auch auf der Startseite zum Herunterladen. Das Zertifikat vom Testserver pve gilt dort nicht.
+- **Zertifikat:** `vorlage-erstellen.sh` erzeugt ein neues Zertifikat für `pve`, `10.100.1.100` und die Teilnehmer-Adressen `10.100.1.2–19`. Die Datei `/root/schulung/SVWS-Schulung.cer` muss auf jedem Teilnehmer-PC als vertrauenswürdige Stammzertifizierungsstelle importiert werden. Sie steht auch auf der Startseite zum Herunterladen. Das Zertifikat vom Testserver pve gilt dort nicht.
 - **SchILD3-Verbindungsdateien:** `./verbindungsdateien-erstellen.sh` oder per Knopf in der Admin-Oberfläche. Danach holt sich jeder PC aus der PC-Zuordnung unter `http://10.100.1.100/verbindungsdateien.zip` nur seine eigenen Dateien. Am PC erledigt das [verteilung/](verteilung/) (`Verbindungsdateien holen.cmd` + `verbindungsdateien-holen.ps1`, in den gemeinsamen Ordner „Schild-Schulung“ legen): Die Dateien landen in `C:\SVWS-Arbeitsverzeichnis\Connection-Files`, per Doppelklick oder mit `-Still` im Autostart bzw. Anmeldeskript.
 - **Admin-Oberfläche:** `https://10.100.1.100:8450/`, Anmeldung mit dem Proxmox-Benutzer `root`.
 

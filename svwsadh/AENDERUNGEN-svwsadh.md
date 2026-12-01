@@ -38,3 +38,23 @@ Erfassung im Schulungsnetz am 01.12.2026 (siehe `_Dokumentation/Netzwerk_Schulun
 | `README.md` | Adressen und Installationshinweis auf pve 10.100.1.100 |
 
 Noch nicht auf pve ausgeführt. Vorher prüfen: `bash /root/schulung/pruefen.sh` (ändert nichts).
+
+## 01.12.2026: Modus „direkt“ – Container im bestehenden Schulnetz, ohne Netzänderung am Host
+
+Wunsch: Die bestehende Netzkonfiguration der Schulung darf nicht verändert werden. Neue Einstellung `NETZ_MODUS` in `schulung.conf`:
+`nat` = bisherige Variante (eigene Bridge + NAT + Portweiterleitungen), `direkt` = Container hängen wie svwsadh direkt an vmbr0.
+
+| Datei | Änderung |
+|---|---|
+| `schulung.conf` | `NETZ_MODUS=direkt`, `BRIDGE=vmbr0`, `NETZ_PREFIX=10.100.1`, `NETZ_MASKE=8`, `TN_IP_BASIS=1` (TN n = 10.100.1.(1+n), also 10.100.1.2–16), `VORLAGE_IP_ENDE=20`, `GATEWAY=10.0.0.1`, neu `IP_ALT_IDS` (ausgeschaltete Alt-Container 100, 3001–3008, 3901–3913 mit 10.100.1.1–13: ihre IP zählt nur, solange sie laufen) |
+| `lib.sh` | `netz_direkt`, `tn_adresse`; Ports im Modus direkt 8443/3306/8444/8445; `tn_ip`/`vorlage_ip` aus `TN_IP_BASIS`/`VORLAGE_IP_ENDE`; Maske aus `NETZ_MASKE`; im Modus direkt kein Hookscript, keine iptables-Regeln, keine Snippet-Aktivierung; `ip_belegt` berücksichtigt `IP_ALT_IDS`; neu `ip_antwortet`/`ip_frei_oder_fehler` (Ping vor Anlegen); Konfigurationsprüfung (Vorlage nicht im TN-Bereich, keine TN-Adresse = SERVER_IP) |
+| `netz-einrichten.sh` | Modus direkt: prüft nur Bridge/Gateway, ändert nichts |
+| `vorlage-erstellen.sh` | Ping-Prüfung der Vorlage-Adresse; Zertifikat zusätzlich mit allen Teilnehmer-Adressen (10.100.1.2–19); Keystore wird nur wiederverwendet, wenn er die Teilnehmer-Adressen enthält |
+| `teilnehmer-steuern.sh` | Start/Neustart verweigert, wenn die Adresse im Netz schon antwortet |
+| `pruefen.sh`, `status.sh`, `verbindungsdateien-erstellen.sh`, `konferenz-/wenom-aktualisieren.sh` | Adressen/Ports je Teilnehmer über `tn_adresse` (.con: `Server=10.100.1.(1+n)`, `Port=3306`, `SVWSServerURL=10.100.1.(1+n):8443`) |
+| `schild3-web.sh` | `config.js` mit `direkt: true`; `/tln/n` zeigt die Container-Adresse mit Standard-Ports; Modulstatus-Proxy je Teilnehmer auf 10.100.1.(1+n) |
+| `admin/svws-admin.py`, `admin/app.js` | Adresse je Teilnehmer (`adresse`), Ports im Modus direkt; Knopf „Netz prüfen“ |
+| `../install.sh` | Hinweis vor der Einrichtung je nach Modus |
+
+Getestet am 01.12.2026 lokal in Docker (debian:trixie) mit nachgebildeten Proxmox-Befehlen: 35/35 Prüfungen, u. a. `/etc/network/interfaces` unverändert, nie `iptables`/`ifup`/`pvesm set`, belegte oder antwortende Adressen führen zum Abbruch. Auf pve noch nicht ausgeführt.
+
