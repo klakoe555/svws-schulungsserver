@@ -5,7 +5,7 @@ In den Ordner Schild-Schulung kopieren:
   verbindungsdateien-holen.ps1
 
 In "Verbindungsdateien holen.cmd" oben die Adresse des Schulungsservers eintragen 
-(SCHULUNGSSERVER=10.30.2.2 fuer svwsadh, 192.168.178.12 fuer den Testserver pve).
+(SCHULUNGSSERVER=10.100.1.100 fuer das Schulungsnetz (pve), 192.168.178.12 fuer den Testserver pve).
 
 Am Teilnehmer-PC:
   Doppelklick auf "Verbindungsdateien holen.cmd"
