@@ -208,3 +208,5 @@ Lokal im Testmodus getestet, am 29.11.2026 auf pve eingespielt (dort mit der Pas
 Lokal im Testmodus getestet und am 29.11.2026 auf pve eingespielt.
 
 Nachtrag: Reiter „Moderation“ mit ▲ ▼ zum Verschieben (Reihenfolge gilt auch auf den Startseiten); Kasten „Moderation“ auf /tln/n oben über „Dokumentation“.
+
+Nachtrag: Reiter „Vorlage“: „Module der Vorlage“ als einheitliche Tabelle (Modul | Version | in der Vorlage | neue Version | Knöpfe), nur Versionsnummern, Beschreibungstexte entfernt (Hinweis als Tooltip an der Überschrift).

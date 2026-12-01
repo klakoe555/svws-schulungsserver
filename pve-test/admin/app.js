@@ -130,17 +130,22 @@ async function ladeStatus() {
 function zeigeModule() {
   const m = STATUS.module || {}, v = STATUS.vorlage || {};
   const kv = m.konferenz_version, wj = m.wenom === "ja";
-  $("#modul-konf-wert").textContent = kv ? "Version " + kv : "abgewählt";
-  $("#modul-wenom-wert").textContent = wj ? "ja (Version " + STATUS.svws_version + ", wie SVWS)" : "abgewählt";
+  $("#modul-konf-wert").textContent = kv || "–";
+  $("#modul-wenom-wert").textContent = wj ? STATUS.svws_version : "–";
   $("#konf-aus").hidden = !kv; $("#wenom-ja").hidden = wj; $("#wenom-nein").hidden = !wj;
+  for (const [id, an] of [["konf", !!kv], ["wenom", wj]]) {
+    const mk = $("#marke-" + id);
+    mk.className = "marke " + (an ? "an" : "aus");
+    mk.title = an ? "wird installiert" : "wird nicht installiert";
+    mk.parentElement.title = mk.title;
+  }
   if (!$("#konf-version").value && kv) $("#konf-version").placeholder = kv;
-  const b = v.beschreibung || "";
-  let inhalt;
-  if (v.zustand === "fehlt") inhalt = "Noch keine Vorlage.";
-  else if (/Konferenz|WeNoM/.test(b)) inhalt = "Aktuelle Vorlage enthält: " + (b.match(/\(([^)]*)\)/) || ["", b])[1];
-  else inhalt = "Die aktuelle Vorlage enthält noch keine Module (gebaut vor deren Einführung).";
-  const soll = `Nächster Bau: Konferenzübersicht ${kv || "–"}, WeNoM ${wj ? "ja" : "nein"}.`;
-  $("#module-stand").textContent = inhalt + " " + soll;
+  // Beschreibung der Vorlage, z. B. "SVWS-Schulung Vorlage (SVWS 1.5.1, Konferenz 1.0.1, WeNoM ja)"
+  const b = v.beschreibung || "", svws = (b.match(/SVWS\s+(\d+\.\d+\.\d+)/) || [])[1] || STATUS.svws_version;
+  const kVorlage = (b.match(/Konferenz\s+(\d+(?:\.\d+)+)/) || [])[1];
+  const wVorlage = /WeNoM\s+(ja|\d)/.test(b);
+  $("#modul-konf-vorlage").textContent = v.zustand === "fehlt" ? "–" : (kVorlage || "–");
+  $("#modul-wenom-vorlage").textContent = v.zustand === "fehlt" ? "–" : (wVorlage ? svws : "–");
 }
 
 function modulZelle(z, art) {

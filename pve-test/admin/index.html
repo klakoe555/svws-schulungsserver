@@ -84,23 +84,28 @@
       <button data-param="vorlage_aktualisieren" class="warn">Vorlage aktualisieren …</button>
     </div>
     <p class="hinweis">„Vorlage aktualisieren“ prüft die Version, sichert die alte Vorlage, löscht alle Teilnehmer, baut die Vorlage neu, importiert die Backups und legt die Teilnehmer wieder an (ca. 15 Minuten). Bei einem Fehler bricht es ab.</p>
-    <h3>Module der Vorlage</h3>
-    <p class="hinweis" id="module-stand"></p>
-    <div class="modul-zeile">
-      <span class="modul-name">Konferenzübersicht</span>
-      <span id="modul-konf-wert" class="mono"></span>
-      <input id="konf-version" placeholder="z. B. 1.0.2" size="10" aria-label="Version der Konferenzübersicht" inputmode="decimal">
-      <button data-modul="konferenz_pruefen">Prüfen</button>
-      <button data-modul="module_konferenz">Übernehmen</button>
-      <button data-aktion="module_konferenz_aus" class="leise" id="konf-aus">abwählen</button>
-    </div>
-    <div class="modul-zeile">
-      <span class="modul-name">WeNoM</span>
-      <span id="modul-wenom-wert" class="mono"></span>
-      <button data-aktion="module_wenom_ja" id="wenom-ja">mitinstallieren</button>
-      <button data-aktion="module_wenom_nein" class="leise" id="wenom-nein">abwählen</button>
-    </div>
-    <p class="hinweis">Die Auswahl steht in schulung.conf und wirkt beim nächsten „Vorlage aktualisieren“ oder „Vorlage bauen“. Neue Teilnehmer bekommen die Module beim Anlegen auch dann, wenn die Vorlage sie noch nicht enthält. Laufende Teilnehmer: im Reiter „Container“ auswählen → „Konferenz einspielen“ / „WeNoM einspielen“. Teilnehmer n erreicht die Konferenzübersicht unter Port 8500+n, WeNoM unter 8600+n. Die Kopie von schulung.conf auf dem PC bitte ebenso anpassen.</p>
+    <h3 title="Die Auswahl steht in schulung.conf und wirkt beim nächsten „Vorlage aktualisieren“ oder „Vorlage bauen“. Neue Teilnehmer bekommen die Module beim Anlegen. Laufende Teilnehmer: Reiter „Container“ → „Konferenz einspielen“ / „WeNoM einspielen“. Ports: Konferenz 8500+n, WeNoM 8600+n. WeNoM hat immer die Version von SVWS.">Module der Vorlage</h3>
+    <table class="modul-tabelle">
+      <thead><tr><th>Modul</th><th>Version</th><th>in der Vorlage</th><th>neue Version</th><th></th><th></th></tr></thead>
+      <tbody>
+        <tr>
+          <td class="modul-name"><span class="marke" id="marke-konf" aria-hidden="true"></span>Konferenzübersicht</td>
+          <td id="modul-konf-wert" class="mono"></td>
+          <td id="modul-konf-vorlage" class="mono"></td>
+          <td><input id="konf-version" placeholder="z. B. 1.0.2" size="10" aria-label="Version der Konferenzübersicht" inputmode="decimal"></td>
+          <td class="aktionen"><button data-modul="konferenz_pruefen">Prüfen</button> <button data-modul="module_konferenz">Übernehmen</button></td>
+          <td class="aktionen"><button data-aktion="module_konferenz_aus" class="leise" id="konf-aus">abwählen</button></td>
+        </tr>
+        <tr>
+          <td class="modul-name"><span class="marke" id="marke-wenom" aria-hidden="true"></span>WeNoM</td>
+          <td id="modul-wenom-wert" class="mono"></td>
+          <td id="modul-wenom-vorlage" class="mono"></td>
+          <td class="mono leise-text">–</td>
+          <td class="aktionen"><button data-aktion="module_wenom_ja" id="wenom-ja">mitinstallieren</button></td>
+          <td class="aktionen"><button data-aktion="module_wenom_nein" class="leise" id="wenom-nein">abwählen</button></td>
+        </tr>
+      </tbody>
+    </table>
     <h3>Sicherungen der Vorlage</h3>
     <div class="knoepfe"><button data-aktion="vorlage_sichern">Vorlage jetzt sichern</button></div>
     <table id="sicherungen" class="sicherungen"><tbody></tbody></table>

@@ -146,3 +146,13 @@ button.schalter.an:hover:not(:disabled) { color: #fff; filter: brightness(1.1); 
 .mod-tabelle td.pfeile { white-space: nowrap; }
 .mod-tabelle button.pfeil { padding: .2rem .55rem; min-width: 2rem; }
 .mod-tabelle button.pfeil:disabled { opacity: .3; }
+
+/* Module der Vorlage als Tabelle */
+.modul-tabelle { border-collapse: collapse; width: 100%; margin: .4rem 0 .8rem; }
+.modul-tabelle th { text-align: left; font-size: .85rem; color: var(--grau); padding: .3rem .5rem; border-bottom: 1px solid #e3e8ef; }
+.modul-tabelle td { padding: .35rem .5rem; border-bottom: 1px solid #e3e8ef; vertical-align: middle; }
+.modul-tabelle td.modul-name { font-weight: 600; white-space: nowrap; }
+.modul-tabelle td.aktionen { white-space: nowrap; }
+.modul-tabelle .marke { display: inline-block; width: .8rem; height: .8rem; border-radius: 50%; margin-right: .5rem; vertical-align: -1px; background: var(--grau); }
+.modul-tabelle .marke.an { background: var(--gruen); }
+.modul-tabelle .marke.aus { background: var(--rot); }
