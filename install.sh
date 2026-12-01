@@ -168,13 +168,17 @@ fi
 # Server-IP, Name und Uplink pruefen
 SERVER_IP=$(wert SERVER_IP "$CONF"); SERVER_NAME=$(wert SERVER_NAME "$CONF"); UPLINK=$(wert UPLINK "$CONF")
 HOST_IPS=" $(hostname -I 2>/dev/null) "
-if [[ "$HOST_IPS" != *" $SERVER_IP "* ]]; then
+if [[ "$HOST_IPS" != *" $SERVER_IP "* ]] && [ "$(wert SERVER_IP_ZUSATZ "$CONF")" = ja ]; then
+  log "SERVER_IP $SERVER_IP ist noch keine Adresse dieses Hosts - netz-einrichten.sh traegt sie zusaetzlich auf $UPLINK ein (SERVER_IP_ZUSATZ=ja)."
+elif [[ "$HOST_IPS" != *" $SERVER_IP "* ]]; then
   log "ACHTUNG: SERVER_IP $SERVER_IP ist keine Adresse dieses Hosts (Adressen:$HOST_IPS)."
   vorschlag=$(ip -4 -o addr show "$UPLINK" 2>/dev/null | awk '{print $4}' | cut -d/ -f1 | head -1)
   frage "IP, unter der die Teilnehmer-PCs diesen Server erreichen" "${vorschlag:-$SERVER_IP}"
   SERVER_IP=$ANTWORT; setze SERVER_IP "$SERVER_IP" "$CONF"
 fi
-if [ "$(hostname -s)" != "$SERVER_NAME" ]; then
+if [ "$(hostname -s)" != "$SERVER_NAME" ] && [ "$(wert SERVER_IP_ZUSATZ "$CONF")" = ja ]; then
+  log "HINWEIS: Interner Hostname bleibt '$(hostname -s)'; im Netz und im Zertifikat heisst der Server '$SERVER_NAME' ($(wert SERVER_DNS "$CONF"))."
+elif [ "$(hostname -s)" != "$SERVER_NAME" ]; then
   log "HINWEIS: Hostname ist '$(hostname -s)', SERVER_NAME in schulung.conf ist '$SERVER_NAME' (steht im Zertifikat)."
   frage "Servername fuer das Zertifikat" "$SERVER_NAME"
   SERVER_NAME=$ANTWORT; setze SERVER_NAME "$SERVER_NAME" "$CONF"
@@ -198,7 +202,8 @@ NAECHSTE="cd $ZIEL && ./netz-einrichten.sh && ./vorlage-erstellen.sh && ./backup
 if [ "$EINRICHTEN" = frage ]; then
   echo
   if [ "$(wert NETZ_MODUS "$CONF")" = direkt ]; then
-    echo "Modus direkt: Am Netz des Hosts wird nichts geaendert. Die Container bekommen eigene Adressen an $(wert BRIDGE "$CONF")."
+    echo "Modus direkt: Die Container bekommen eigene Adressen an $(wert BRIDGE "$CONF"). Sonst wird am Netz des Hosts nichts geaendert,"
+    echo "ausser: SERVER_IP $(wert SERVER_IP "$CONF") wird als zusaetzliche Adresse eingetragen, falls sie fehlt (SERVER_IP_ZUSATZ=$(wert SERVER_IP_ZUSATZ "$CONF"))."
     echo "Die Einrichtung baut die Vorlage (ca. 15 Min., braucht Internet),"
   else
     echo "Die Einrichtung legt die Bridge $(wert BRIDGE "$CONF") mit NAT an, baut die Vorlage (ca. 15 Min., braucht Internet),"
@@ -238,6 +243,11 @@ echo
 log "=== Fertig ==="
 echo "  Startseite:        http://$IP/"
 echo "  Admin-Oberflaeche: https://$IP:$(wert ADMIN_PORT "$CONF")/  (Proxmox-Benutzer root)"
-echo "  Teilnehmer 1:      https://$IP:$(( $(wert SVWS_PORT_BASIS "$CONF") + 1 ))  (SVWS), MariaDB $IP:$(( $(wert DB_PORT_BASIS "$CONF") + 1 ))  - Teilnehmer n: Basis + n"
+if [ "$(wert NETZ_MODUS "$CONF")" = direkt ]; then
+  T1="$(wert NETZ_PREFIX "$CONF").$(( $(wert TN_IP_BASIS "$CONF") + 1 ))"
+  echo "  Teilnehmer 1:      https://$T1:8443  (SVWS), MariaDB $T1:3306  - Teilnehmer n: eigene Adresse, gleiche Ports"
+else
+  echo "  Teilnehmer 1:      https://$IP:$(( $(wert SVWS_PORT_BASIS "$CONF") + 1 ))  (SVWS), MariaDB $IP:$(( $(wert DB_PORT_BASIS "$CONF") + 1 ))  - Teilnehmer n: Basis + n"
+fi
 echo "  Zertifikat fuer die Teilnehmer-PCs: $ZIEL/SVWS-Schulung.cer (auch auf der Startseite zum Herunterladen)"
 echo "  Protokoll dieser Installation: $LOGDATEI"

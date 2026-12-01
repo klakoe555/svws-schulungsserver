@@ -29,6 +29,21 @@ VORLAGE_IP_ENDE=${VORLAGE_IP_ENDE:-200} # Vorlage -> NETZ_PREFIX.VORLAGE_IP_ENDE
 IP_ALT_IDS=${IP_ALT_IDS:-}              # ausgeschaltete Alt-Gaeste, deren eingetragene IP ignoriert wird (nur solange sie NICHT laufen)
 netz_direkt() { [ "$NETZ_MODUS" = "direkt" ]; }
 
+# --- Adressen des Proxmox-Hosts ---------------------------------------------
+SERVER_DNS=${SERVER_DNS:-}                  # voller DNS-Name des Hosts (zusaetzlich im Zertifikat)
+SERVER_WEITERE_IPS=${SERVER_WEITERE_IPS:-}  # weitere Host-Adressen fuers Zertifikat (Komma-getrennt)
+SERVER_IP_ZUSATZ=${SERVER_IP_ZUSATZ:-nein}  # ja = netz-einrichten.sh traegt SERVER_IP zusaetzlich auf UPLINK ein
+ZUSATZ_IP_KENNUNG="# ${MARKER:-SVWS-Schulung}: zusaetzliche Adresse des Schulungsservers"
+# Liegt SERVER_IP schon auf einer Schnittstelle dieses Hosts?
+server_ip_vorhanden() { ip -4 -o addr show 2>/dev/null | awk '{split($4, a, "/"); print a[1]}' | grep -qx "$SERVER_IP"; }
+# Subject Alternative Names fuers Zertifikat: Name, voller DNS-Name, SERVER_IP und weitere Host-Adressen
+server_san() {
+  local san="DNS:${SERVER_NAME},IP:${SERVER_IP}" x
+  [ -n "$SERVER_DNS" ] && san+=",DNS:${SERVER_DNS}"
+  for x in ${SERVER_WEITERE_IPS//,/ }; do [ "$x" != "$SERVER_IP" ] && san+=",IP:$x"; done
+  echo "$san"
+}
+
 # Teilnehmernummer (1..ANZAHL) -> Container-ID, IP, Ports, Name
 tn_id()   { echo $(( ERSTE_ID + $1 - 1 )); }
 tn_ip()   { echo "$NETZ_PREFIX.$(( TN_IP_BASIS + $1 ))"; }
@@ -92,6 +107,8 @@ konfig_pruefen() {
     done
     [ "$(vorlage_ip)" = "$SERVER_IP" ] && fehler "Die Vorlage haette die Adresse des Proxmox-Hosts ($SERVER_IP)."
   fi
+  case "$SERVER_IP_ZUSATZ" in ja|nein) ;; *) fehler "SERVER_IP_ZUSATZ muss ja oder nein sein (ist: $SERVER_IP_ZUSATZ).";; esac
+  [[ "$SERVER_IP" =~ ^[0-9]+\.[0-9]+\.[0-9]+\.[0-9]+$ ]] || fehler "SERVER_IP ungueltig: $SERVER_IP"
   return 0
 }
 konfig_pruefen

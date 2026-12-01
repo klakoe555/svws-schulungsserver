@@ -5,16 +5,50 @@
 source "$(dirname "$0")/lib.sh"
 KENNUNG="# $MARKER: internes Netz der Teilnehmer"
 
-# Modus direkt: Container haengen an der vorhandenen Bridge - hier wird NUR geprueft, nichts geaendert
+# Modus direkt: Container haengen an der vorhandenen Bridge - geprueft wird alles, geaendert hoechstens
+# die zusaetzliche SERVER_IP (SERVER_IP_ZUSATZ=ja)
+# SERVER_IP als zusaetzliche Adresse auf UPLINK (SERVER_IP_ZUSATZ=ja): nur diese eine Adresse wird ergaenzt,
+# alle vorhandenen Adressen, Bridges und Gaeste bleiben unveraendert.
+zusatz_ip_einrichten() {
+  if server_ip_vorhanden; then
+    log "SERVER_IP $SERVER_IP ist bereits eine Adresse dieses Hosts."
+    return 0
+  fi
+  [ "$SERVER_IP_ZUSATZ" = ja ] || { log "WARNUNG: SERVER_IP $SERVER_IP ist keine Adresse dieses Hosts (SERVER_IP_ZUSATZ=nein)."; return 0; }
+  ip link show "$UPLINK" >/dev/null 2>&1 || fehler "UPLINK $UPLINK fehlt - zusaetzliche Adresse $SERVER_IP kann nicht eingerichtet werden."
+  grep -q "^iface $UPLINK " /etc/network/interfaces || fehler "In /etc/network/interfaces gibt es keinen Abschnitt 'iface $UPLINK'."
+  ip_antwortet "$SERVER_IP" && fehler "IP $SERVER_IP antwortet im Netz (ein anderes Geraet benutzt sie) - wird nicht eingerichtet."
+  local maske=${NETZ_MASKE:-24}
+  if ! grep -qF "$ZUSATZ_IP_KENNUNG" /etc/network/interfaces; then
+    cp /etc/network/interfaces /etc/network/interfaces.vor-zusatz-ip
+    # direkt unter "iface UPLINK ..." einfuegen, damit die Zeilen zum richtigen Abschnitt gehoeren
+    awk -v iface="$UPLINK" -v kenn="$ZUSATZ_IP_KENNUNG" -v ip="$SERVER_IP/$maske" '
+      { print }
+      $1 == "iface" && $2 == iface && !fertig {
+        print "\t" kenn
+        print "\tpost-up   ip addr add " ip " dev " iface " || true"
+        print "\tpre-down  ip addr del " ip " dev " iface " || true"
+        fertig = 1
+      }' /etc/network/interfaces.vor-zusatz-ip > /etc/network/interfaces.neu
+    mv /etc/network/interfaces.neu /etc/network/interfaces
+    log "Zusaetzliche Adresse $SERVER_IP/$maske fuer $UPLINK in /etc/network/interfaces eingetragen (Sicherung: interfaces.vor-zusatz-ip)."
+  fi
+  # sofort aktivieren, ohne die Schnittstelle neu zu starten (kein ifreload, Gaeste bleiben verbunden)
+  ip addr add "$SERVER_IP/$maske" dev "$UPLINK"
+  log "Adresse $SERVER_IP/$maske auf $UPLINK aktiv. Rueckgaengig: Zeilen mit '$ZUSATZ_IP_KENNUNG' entfernen bzw. interfaces.vor-zusatz-ip zurueckkopieren, dann ip addr del $SERVER_IP/$maske dev $UPLINK."
+}
+
 if netz_direkt; then
   ip link show "$BRIDGE" >/dev/null 2>&1 || fehler "Bridge $BRIDGE fehlt (NETZ_MODUS=direkt)."
-  ip -4 addr show "$BRIDGE" | grep -q "inet $SERVER_IP/" || log "WARNUNG: SERVER_IP $SERVER_IP liegt nicht auf $BRIDGE."
+  zusatz_ip_einrichten
   ip -4 route show default | grep -q "via $GATEWAY " || log "WARNUNG: Standard-Gateway des Hosts ist nicht $GATEWAY."
   ping -c 1 -W 2 -q "$GATEWAY" >/dev/null 2>&1 || fehler "Gateway $GATEWAY antwortet nicht."
   log "Modus direkt: Container bekommen $(tn_ip 1)-$(tn_ip "$ANZAHL") (Vorlage $(vorlage_ip)) an $BRIDGE, Gateway $GATEWAY."
-  log "Am Netz des Hosts wurde nichts geaendert (keine Bridge, kein NAT, /etc/network/interfaces unberuehrt)."
+  log "Sonst wurde am Netz des Hosts nichts geaendert (keine Bridge, kein NAT, keine Portweiterleitung)."
   exit 0
 fi
+
+zusatz_ip_einrichten
 
 # Vorhandenes Netz mitbenutzen: nur pruefen, nichts aendern
 if [ "${NETZ_VORHANDEN:-nein}" = "ja" ]; then

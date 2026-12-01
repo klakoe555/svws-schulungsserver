@@ -5,7 +5,7 @@ rem Doppelklick: Fenster bleibt offen. Richtet dabei auch den Knopf "Verbindungs
 rem Autostart/Anmeldeskript: mit -Still aufrufen (Fenster bleibt nur bei Fehler offen).
 rem Knopf der Startseite ruft -Knopf auf (Fenster schliesst sich nach Erfolg nach 5 Sekunden).
 rem Adresse des Schulungsservers hier eintragen:
-set SCHULUNGSSERVER=10.100.1.100
+set SCHULUNGSSERVER=10.30.2.2
 powershell.exe -NoProfile -ExecutionPolicy Bypass -File "%~dp0verbindungsdateien-holen.ps1" -Server %SCHULUNGSSERVER% %*
 set RC=%ERRORLEVEL%
 if /i "%~1"=="-Knopf" (

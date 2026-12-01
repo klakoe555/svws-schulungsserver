@@ -15,8 +15,9 @@ fi
 ip_frei_oder_fehler "$IP" "$ID" "Vorlage"
 ip link show "$BRIDGE" >/dev/null 2>&1 || fehler "Bridge $BRIDGE fehlt. Erst ./netz-einrichten.sh ausfuehren."
 
-# Adressen im Zertifikat: Proxmox-Host, im Modus direkt zusaetzlich alle moeglichen Teilnehmer-Adressen
-SAN_IPS="IP:${SERVER_IP}"
+# Namen/Adressen im Zertifikat: Proxmox-Host (SERVER_NAME, SERVER_DNS, SERVER_IP, SERVER_WEITERE_IPS),
+# im Modus direkt zusaetzlich alle moeglichen Teilnehmer-Adressen
+SAN_IPS="$(server_san)"
 PRUEF_IP=$SERVER_IP
 if netz_direkt; then
   # alle Adressen, die Teilnehmer bekommen koennen (hoechstens 20, unterhalb der Vorlage-Adresse)
@@ -92,17 +93,19 @@ chmod +x install-\$V.sh
 ./install-\$V.sh
 # Zertifikat fuer alle Namen/IPs, unter denen die Teilnehmer den Server erreichen
 # Vorhandenen Schulungs-Keystore wiederverwenden (dann bleibt SVWS-Schulung.cer auf den PCs gueltig),
-# aber nur, wenn er sich oeffnen laesst und fuer SERVER_IP bzw. (Modus direkt) die Teilnehmer-Adressen ausgestellt ist.
+# aber nur, wenn er sich oeffnen laesst und SERVER_IP, (falls gesetzt) SERVER_DNS und (Modus direkt) die Teilnehmer-Adressen enthaelt.
 KS=/etc/app/svws/conf/keystore/keystore
 ALT=/root/svws-install/keystore-alt
-if [ -f \$ALT ] && keytool -list -v -keystore \$ALT -alias svws -storepass ${KEYSTORE_PASSWORT} 2>/dev/null | grep -q "IPAddress: ${PRUEF_IP}\$"; then
+if [ -f \$ALT ] && keytool -list -v -keystore \$ALT -alias svws -storepass ${KEYSTORE_PASSWORT} 2>/dev/null > /root/svws-install/ks.txt \\
+   && grep -q "IPAddress: ${PRUEF_IP}\$" /root/svws-install/ks.txt && grep -q "IPAddress: ${SERVER_IP}\$" /root/svws-install/ks.txt \\
+   && { [ -z "${SERVER_DNS}" ] || grep -q "DNSName: ${SERVER_DNS}\$" /root/svws-install/ks.txt; }; then
   echo "Verwende vorhandenen Schulungs-Keystore"
   cp \$ALT \$KS
 else
 rm -f \$KS
 keytool -genkey -noprompt -alias svws -validity 3650 -keyalg RSA -keysize 2048 \\
   -dname "CN=${SERVER_NAME}, OU=Schulung, O=SVWS-Schulung, C=DE" \\
-  -ext "SAN=DNS:${SERVER_NAME},${SAN_IPS},DNS:localhost,IP:127.0.0.1,DNS:svws" \\
+  -ext "SAN=${SAN_IPS},DNS:localhost,IP:127.0.0.1,DNS:svws" \\
   -keystore \$KS -storepass ${KEYSTORE_PASSWORT} -keypass ${KEYSTORE_PASSWORT}
 fi
 keytool -export -rfc -keystore \$KS -alias svws -file /root/SVWS-Schulung.cer -storepass ${KEYSTORE_PASSWORT}

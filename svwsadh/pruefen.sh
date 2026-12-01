@@ -11,7 +11,12 @@ info()  { echo "  info    $*"; }
 echo "== Server"
 info "$(hostname) / $(pveversion 2>/dev/null | head -1)"
 info "IP-Adressen: $(hostname -I 2>/dev/null)"
-hostname -I 2>/dev/null | grep -qw "$SERVER_IP" && ok "SERVER_IP $SERVER_IP gehoert zu diesem Host" || warn "SERVER_IP $SERVER_IP ist keine Adresse dieses Hosts"
+if server_ip_vorhanden; then ok "SERVER_IP $SERVER_IP gehoert zu diesem Host"
+elif [ "$SERVER_IP_ZUSATZ" = ja ]; then
+  if ip_antwortet "$SERVER_IP"; then warn "SERVER_IP $SERVER_IP antwortet im Netz, gehoert aber nicht zu diesem Host (anderes Geraet?) - netz-einrichten.sh wuerde abbrechen"
+  else ok "SERVER_IP $SERVER_IP ist frei - netz-einrichten.sh traegt sie zusaetzlich auf $UPLINK ein (SERVER_IP_ZUSATZ=ja)"; fi
+else warn "SERVER_IP $SERVER_IP ist keine Adresse dieses Hosts"; fi
+info "Zertifikat fuer: $(server_san)"
 
 echo "== Bestehende Gaeste (werden nicht angefasst)"
 qm list 2>/dev/null | sed 's/^/  /'
@@ -30,10 +35,10 @@ for n in $(seq 1 "$ANZAHL"); do pruefe_id "$(tn_id "$n")" "Teilnehmer $n"; done
 
 echo "== Netz (Modus $NETZ_MODUS)"
 if netz_direkt; then
-  ip -4 addr show "$BRIDGE" 2>/dev/null | grep -q "inet $SERVER_IP/" && ok "Bridge $BRIDGE mit $SERVER_IP vorhanden (wird nur mitbenutzt)" || warn "Bridge $BRIDGE mit $SERVER_IP fehlt"
+  ip link show "$BRIDGE" >/dev/null 2>&1 && ok "Bridge $BRIDGE vorhanden (wird nur mitbenutzt)" || warn "Bridge $BRIDGE fehlt"
   ip -4 route show default | grep -q "via $GATEWAY " && ok "Gateway des Hosts ist $GATEWAY" || warn "Gateway des Hosts ist nicht $GATEWAY"
   info "Teilnehmer-Adressen $(tn_ip 1)-$(tn_ip "$ANZAHL")/$NETZ_MASKE, Vorlage $(vorlage_ip), Ports 8443/3306/8444/8445 je Container"
-  info "Am Netz des Hosts wird nichts geaendert (keine Bridge, kein NAT, keine Portweiterleitung)."
+  info "Am Netz des Hosts wird sonst nichts geaendert (keine Bridge, kein NAT, keine Portweiterleitung)."
 elif [ "${NETZ_VORHANDEN:-nein}" = "ja" ]; then
   ip -4 addr show "$BRIDGE" 2>/dev/null | grep -q "inet $GATEWAY/" && ok "Vorhandene Bridge $BRIDGE ($GATEWAY) wird mitbenutzt" || warn "Bridge $BRIDGE mit $GATEWAY fehlt"
   iptables -t nat -S POSTROUTING 2>/dev/null | grep -q -- "-s $NETZ_PREFIX.0/24 .*MASQUERADE" && ok "NAT fuer $NETZ_PREFIX.0/24 vorhanden" || warn "Keine NAT-Regel fuer $NETZ_PREFIX.0/24"

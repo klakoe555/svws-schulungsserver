@@ -58,3 +58,21 @@ Wunsch: Die bestehende Netzkonfiguration der Schulung darf nicht verändert werd
 
 Getestet am 01.12.2026 lokal in Docker (debian:trixie) mit nachgebildeten Proxmox-Befehlen: 35/35 Prüfungen, u. a. `/etc/network/interfaces` unverändert, nie `iptables`/`ifup`/`pvesm set`, belegte oder antwortende Adressen führen zum Abbruch. Auf pve noch nicht ausgeführt.
 
+
+## 01.12.2026: Server heißt svwsadh, zusätzliche Adresse 10.30.2.2
+
+Wunsch: Der Proxmox-Host soll im Netz unter `svwsadh.adh.schulen-bochum.nrw` (IServ-DNS → 10.30.2.2) erreichbar sein. 10.30.2.2 ist laut Klaus frei. Der alte Container 1002 „svwsadh“ (10.100.1.1, 15 Datenbanken) bleibt unberührt und wird später abgeschaltet. Der interne Proxmox-Knotenname bleibt `pve`, 10.100.1.100 bleibt ebenfalls.
+
+| Datei | Änderung |
+|---|---|
+| `schulung.conf` | `SERVER_NAME=svwsadh`, `SERVER_IP=10.30.2.2`; neu `SERVER_DNS=svwsadh.adh.schulen-bochum.nrw`, `SERVER_WEITERE_IPS=10.100.1.100` (beide nur fürs Zertifikat), `SERVER_IP_ZUSATZ=ja` |
+| `lib.sh` | `server_ip_vorhanden`, `server_san` (Zertifikatsnamen aus SERVER_NAME/SERVER_DNS/SERVER_IP/SERVER_WEITERE_IPS); Prüfung von `SERVER_IP_ZUSATZ` und `SERVER_IP` |
+| `netz-einrichten.sh` | Fehlt SERVER_IP auf dem Host und ist `SERVER_IP_ZUSATZ=ja`: Ping-Prüfung (bricht ab, wenn die Adresse im Netz antwortet), Sicherung `/etc/network/interfaces.vor-zusatz-ip`, zwei Zeilen unter `iface vmbr0` (`post-up ip addr add 10.30.2.2/8 dev vmbr0`, `pre-down ip addr del …`, mit Kennzeile), dann sofort `ip addr add` – **kein** ifreload, vmbr0 und die Gäste laufen ohne Unterbrechung weiter. Sonst ändert sich am Host-Netz nichts. |
+| `vorlage-erstellen.sh` | Zertifikat mit `svwsadh`, `svwsadh.adh.schulen-bochum.nrw`, 10.30.2.2, 10.100.1.100 und 10.100.1.2–19; vorhandener Keystore wird nur wiederverwendet, wenn er SERVER_IP und SERVER_DNS enthält |
+| `pruefen.sh` | meldet „SERVER_IP frei – wird zusätzlich eingetragen“ bzw. ACHTUNG, wenn die Adresse im Netz antwortet; zeigt die Zertifikatsnamen |
+| `../install.sh` | fragt bei `SERVER_IP_ZUSATZ=ja` nicht nach einer anderen IP bzw. einem anderen Hostnamen; Abschlussmeldung im Modus direkt mit Container-Adresse |
+| `../verteilung/Verbindungsdateien holen.cmd`, `LIESMICH.txt` | `SCHULUNGSSERVER=10.30.2.2` |
+| `../README.md` | Adressen 10.30.2.2 / svwsadh |
+
+Unverändert: Startseite und Admin-Oberfläche lauschen auf allen Adressen des Hosts (erreichbar unter 10.30.2.2 und 10.100.1.100), PC-Zuordnung (kein NAT), .con-Dateien (zeigen direkt auf die Container 10.100.1.2–16), `ADMIN_NETZ`.
+Netzplan: `_Dokumentation/Netzplan_Schulungsnetz_svwsadh.pdf`. Noch nicht auf dem Host ausgeführt.
