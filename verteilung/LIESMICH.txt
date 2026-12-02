@@ -27,7 +27,9 @@ SchILD3-Client auf alle Teilnehmer-PCs verteilen (nur auf dem LEHRER-PC)
 
 1. Admin-Oberflaeche, Reiter Server, "SchILD3-Client fuer die Teilnehmer-PCs":
    Version eintragen (z. B. 3.6.1, siehe github.com/SVWS-NRW/Schild-NRW-3/releases),
-   "Auf GitHub pruefen", dann "Auf den Server laden".
+   "Auf GitHub pruefen", dann "Auf den Server laden". Geladene Versionen bleiben gespeichert;
+   in der Liste darunter "Zur Installation auswaehlen" legt fest, welche verteilt wird
+   (die erste geladene Version ist automatisch ausgewaehlt).
 2. Auf den Teilnehmer-PCs SchILD3 schliessen.
 3. Am Lehrer-PC (Konto mit Adminrechten auf den PCs) Doppelklick auf "SchILD3-Client verteilen.cmd".
    Es holt die ZIP vom Server und kopiert sie ueber \PC\C$ nach

@@ -1,14 +1,18 @@
 #!/bin/bash
 # SchILD3-Client (Windows) fuer die Teilnehmer-PCs bereitstellen.
-# Der Server laedt die ZIP-Ausgabe von GitHub (SVWS-NRW/Schild-NRW-3) und legt sie unter
-#   http://<Server>/schild3-client/   (aktuell.json + Setup_SchILD3_v<V>.zip)
-# ab.  Verteilt wird vom Lehrer-PC aus mit "SchILD3-Client verteilen.cmd" (Ordner verteilung/),
-# der die ZIP holt und ueber \\PC\C$ in den Programmordner der Teilnehmer-PCs kopiert.
+# Der Server laedt ZIP-Ausgaben von GitHub (SVWS-NRW/Schild-NRW-3) und hebt sie unter
+#   /var/www/schild3/schild3-client/  =  http://<Server>/schild3-client/
+# auf (Setup_SchILD3_v<V>.zip + v<V>.json je Version).  Eine davon ist "zur Installation ausgewaehlt"
+# (aktuell.json).  Verteilt wird vom Lehrer-PC aus mit "SchILD3-Client verteilen.cmd" (Ordner verteilung/),
+# das die ausgewaehlte Version holt und ueber \\PC\C$ in den Programmordner der Teilnehmer-PCs kopiert.
 #
 # Aufruf:
 #   ./schild3-client.sh pruefen [V]   neueste Versionen auf GitHub anzeigen, ggf. V pruefen (aendert nichts)
-#   ./schild3-client.sh laden V       Version V herunterladen, pruefen und als aktuelle Version bereitstellen
-#   ./schild3-client.sh stand         bereitgestellte Version anzeigen
+#   ./schild3-client.sh laden V       Version V herunterladen, pruefen und aufheben
+#                                     (die erste geladene Version wird automatisch ausgewaehlt)
+#   ./schild3-client.sh waehlen V     gespeicherte Version V zur Installation auswaehlen
+#   ./schild3-client.sh loeschen V    gespeicherte Version V entfernen (nicht die ausgewaehlte)
+#   ./schild3-client.sh stand         gespeicherte und ausgewaehlte Versionen anzeigen
 source "$(dirname "$0")/lib.sh"
 
 REPO="SVWS-NRW/Schild-NRW-3"
@@ -17,17 +21,27 @@ AKTION=${1:-stand}
 V=${2:-}
 
 zip_url() { echo "https://github.com/$REPO/releases/download/v$1/Setup_SchILD3_v$1.zip"; }
+version_pruefen() { [[ "$1" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || fehler "Version bitte im Format 1.2.3 angeben."; }
+ausgewaehlt() { [ -f "$ZIEL/aktuell.json" ] && sed -n 's/.*"version": *"\([^"]*\)".*/\1/p' "$ZIEL/aktuell.json" || true; }
 
 stand() {
-  if [ -f "$ZIEL/aktuell.json" ]; then
-    log "Bereitgestellt: $(tr -d '\n' < "$ZIEL/aktuell.json")"
-  else
-    log "Noch keine Version bereitgestellt."
-  fi
+  local a f
+  a=$(ausgewaehlt)
+  log "Zur Installation ausgewaehlt: ${a:-keine}"
+  log "Gespeichert auf dem Server:"
+  ls "$ZIEL"/v*.json >/dev/null 2>&1 || { log "  (keine)"; return 0; }
+  for f in $(ls "$ZIEL"/v*.json | sort -V); do
+    log "  $(tr -d '\n' < "$f")"
+  done
 }
 
-version_pruefen() {
-  [[ "$1" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || fehler "Version bitte im Format 1.2.3 angeben."
+waehlen() {
+  [ -f "$ZIEL/v$1.json" ] && [ -f "$ZIEL/Setup_SchILD3_v$1.zip" ] || fehler "Version $1 ist nicht auf dem Server gespeichert (erst laden)."
+  cp -f "$ZIEL/v$1.json" "$ZIEL/.aktuell.json"
+  mv -f "$ZIEL/.aktuell.json" "$ZIEL/aktuell.json"
+  chmod 644 "$ZIEL/aktuell.json"
+  log "SchILD3 $1 ist jetzt zur Installation ausgewaehlt."
+  log "Am Lehrer-PC \"SchILD3-Client verteilen.cmd\" starten."
 }
 
 case "$AKTION" in
@@ -57,33 +71,49 @@ for r in json.load(sys.stdin):
     mkdir -p "$ZIEL"
     datei="Setup_SchILD3_v$V.zip"
     tmp="$ZIEL/.$datei.part"
+    frei=$(df -Pm "$ZIEL" | awk 'NR==2 {print $4}')
+    [ "${frei:-0}" -ge 500 ] || fehler "Zu wenig Platz in $ZIEL (${frei:-?} MB frei, mind. 500 MB). Alte Versionen loeschen."
     log "Lade $(zip_url "$V") ..."
-    curl -fsSL --max-time 900 --retry 2 -o "$tmp" "$(zip_url "$V")" || { rm -f "$tmp"; fehler "Download fehlgeschlagen."; }
+    curl -fsSL --max-time 900 --retry 2 -o "$tmp" "$(zip_url "$V")" || { rm -f "$tmp"; fehler "Download fehlgeschlagen (gibt es die Version auf GitHub?)."; }
     log "Pruefe die ZIP ..."
     python3 - "$tmp" <<'PY' || { rm -f "$tmp"; fehler "Die ZIP ist beschaedigt oder enthaelt kein SchILD30.exe."; }
 import sys, zipfile
 z = zipfile.ZipFile(sys.argv[1])
 schlecht = z.testzip()
 if schlecht:
-    sys.exit(f"beschaedigt: {schlecht}")
+    sys.exit("beschaedigt: " + schlecht)
 namen = z.namelist()
 if "SchILD30.exe" not in namen:
     sys.exit("SchILD30.exe fehlt (erwartet im obersten Ordner der ZIP)")
-print(f"  {len(namen)} Eintraege, SchILD30.exe vorhanden")
+print("  %d Eintraege, SchILD30.exe vorhanden" % len(namen))
 PY
     mv -f "$tmp" "$ZIEL/$datei"
     sha=$(sha256sum "$ZIEL/$datei" | cut -d' ' -f1)
     groesse=$(stat -c %s "$ZIEL/$datei")
     printf '{"version": "%s", "datei": "%s", "groesse": %s, "sha256": "%s", "stand": "%s"}\n' \
-      "$V" "$datei" "$groesse" "$sha" "$(date '+%Y-%m-%d %H:%M')" > "$ZIEL/.aktuell.json"
-    mv -f "$ZIEL/.aktuell.json" "$ZIEL/aktuell.json"
-    chmod 644 "$ZIEL/$datei" "$ZIEL/aktuell.json"
-    # aeltere ZIPs entfernen (nur unsere eigenen Dateien in diesem Ordner)
-    find "$ZIEL" -maxdepth 1 -name 'Setup_SchILD3_v*.zip' ! -name "$datei" -print -delete | sed 's/^/  entfernt: /'
-    log "SchILD3-Client $V bereitgestellt: http://$SERVER_IP/schild3-client/$datei"
-    log "Jetzt am Lehrer-PC \"SchILD3-Client verteilen.cmd\" starten."
+      "$V" "$datei" "$groesse" "$sha" "$(date '+%Y-%m-%d %H:%M')" > "$ZIEL/.v$V.json"
+    mv -f "$ZIEL/.v$V.json" "$ZIEL/v$V.json"
+    chmod 644 "$ZIEL/$datei" "$ZIEL/v$V.json"
+    log "SchILD3 $V gespeichert ($((groesse / 1000000)) MB)."
+    a=$(ausgewaehlt)
+    if [ -z "$a" ] || [ "$a" = "$V" ]; then
+      waehlen "$V"
+    else
+      log "Zur Installation ist weiterhin $a ausgewaehlt. Umstellen mit \"Zur Installation auswaehlen\"."
+    fi
+    ;;
+  waehlen)
+    version_pruefen "$V"
+    waehlen "$V"
+    ;;
+  loeschen)
+    version_pruefen "$V"
+    [ -f "$ZIEL/v$V.json" ] || fehler "Version $V ist nicht auf dem Server gespeichert."
+    [ "$(ausgewaehlt)" != "$V" ] || fehler "$V ist zur Installation ausgewaehlt und kann nicht geloescht werden. Erst eine andere Version auswaehlen."
+    rm -f "$ZIEL/Setup_SchILD3_v$V.zip" "$ZIEL/v$V.json"
+    log "SchILD3 $V vom Server geloescht."
     ;;
   *)
-    fehler "Aufruf: $0 pruefen [V] | laden V | stand"
+    fehler "Aufruf: $0 pruefen [V] | laden V | waehlen V | loeschen V | stand"
     ;;
 esac

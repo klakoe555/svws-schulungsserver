@@ -138,13 +138,14 @@
     </div>
     <p class="hinweis" id="vd-stand"></p>
     <h3>SchILD3-Client für die Teilnehmer-PCs</h3>
-    <p class="hinweis">Lädt die ZIP-Ausgabe von <a href="https://github.com/SVWS-NRW/Schild-NRW-3/releases" target="_blank" rel="noopener">github.com/SVWS-NRW/Schild-NRW-3/releases</a> auf den Server (http://Server/schild3-client/). Verteilt wird danach vom Lehrer-PC mit „SchILD3-Client verteilen.cmd“: Es kopiert die Version über \PC\C$ nach C:\Program Files (x86)\SchILD-NRW3 auf jeden Teilnehmer-PC (Adminrechte auf den PCs nötig, SchILD3 dort geschlossen).</p>
+    <p class="hinweis">„Auf den Server laden“ holt die ZIP-Ausgabe der eingetragenen Version von <a href="https://github.com/SVWS-NRW/Schild-NRW-3/releases" target="_blank" rel="noopener">github.com/SVWS-NRW/Schild-NRW-3/releases</a> und speichert sie auf dem Server. Gespeicherte Versionen bleiben erhalten; eine davon ist zur Installation ausgewählt. Verteilt wird danach vom Lehrer-PC mit „SchILD3-Client verteilen.cmd“: Es kopiert die Version über \PC\C$ nach C:\Program Files (x86)\SchILD-NRW3 auf jeden Teilnehmer-PC (Adminrechte auf den PCs nötig, SchILD3 dort geschlossen).</p>
     <div class="knoepfe">
       <input id="client-version" placeholder="z. B. 3.6.1" size="10" aria-label="SchILD3-Version" inputmode="decimal">
       <button data-client="client_pruefen">Auf GitHub prüfen</button>
       <button data-client="client_laden">Auf den Server laden</button>
     </div>
     <p class="hinweis" id="client-stand"></p>
+    <table id="client-versionen" class="sicherungen"><tbody></tbody></table>
     <p class="hinweis" id="schutz-info"></p>
   </section>
   </div>

@@ -124,8 +124,7 @@ async function ladeStatus() {
   $("#stand").textContent = "Stand " + STATUS.zeit;
   $("#vd-link").hidden = !STATUS.verbindungsdateien;
   $("#vd-stand").textContent = STATUS.verbindungsdateien ? `Zuletzt erstellt: ${STATUS.verbindungsdateien}. Einzeln je Teilnehmer: Link „.con“ in der Tabelle.` : "Noch nicht erstellt.";
-  const sc = STATUS.schild3_client;
-  $("#client-stand").textContent = sc ? `Auf dem Server bereitgestellt: SchILD3 ${sc.version} (${Math.round(sc.groesse / 1e6)} MB, geladen ${sc.stand}).` : "Noch keine Version auf dem Server bereitgestellt.";
+  zeichneClient();
   sperreKnoepfe();
 }
 
@@ -244,6 +243,29 @@ document.querySelectorAll("[data-param]").forEach((b) => b.addEventListener("cli
   if (!/^\d{1,3}\.\d{1,3}\.\d{1,4}$/.test(v)) return meldung("Bitte eine Version im Format 1.2.3 eintragen.", true);
   ausfuehren(b.dataset.param, [], v);
 }));
+function zeichneClient() {
+  const sc = STATUS.schild3_client || { versionen: [], ausgewaehlt: null };
+  const tb = $("#client-versionen tbody"); tb.replaceChildren();
+  $("#client-stand").textContent = sc.ausgewaehlt
+    ? `Zur Installation ausgewählt: SchILD3 ${sc.ausgewaehlt}. Diese Version kopiert „SchILD3-Client verteilen.cmd“ auf die PCs.`
+    : "Noch keine Version gespeichert. Version eintragen und „Auf den Server laden“.";
+  if (!sc.versionen.length) return;
+  for (const x of sc.versionen) {
+    const aktiv = x.version === sc.ausgewaehlt;
+    const knoepfe = el("td", { class: "aktionen" });
+    if (!aktiv) {
+      for (const [a, text, cls] of [["client_waehlen", "Zur Installation auswählen", "klein"], ["client_loeschen", "Löschen", "klein gefahr"]]) {
+        const b = el("button", { text, class: cls }); b.dataset.einzel = a;
+        b.addEventListener("click", () => ausfuehren(a, [], x.version)); knoepfe.append(b);
+      }
+    }
+    tb.append(el("tr", {}, el("td", { text: `SchILD3 ${x.version}`, class: "mono" }),
+      el("td", { text: `${Math.round(x.groesse / 1e6)} MB`, class: "zahl" }),
+      el("td", { text: `geladen ${x.stand}` }),
+      el("td", { text: aktiv ? "✔ zur Installation ausgewählt" : "" }), knoepfe));
+  }
+  sperreKnoepfe();
+}
 function zeichneSicherungen() {
   const tb = $("#sicherungen tbody"); tb.replaceChildren();
   if (!STATUS.sicherungen.length) { tb.append(el("tr", {}, el("td", { class: "hinweis", text: "Noch keine Sicherung vorhanden." }))); return; }
@@ -559,7 +581,7 @@ async function ausfuehren(aktion, tn, param) {
   const wer = a.tn ? (tn.length === STATUS.anzahl ? "alle Teilnehmer" : "Teilnehmer " + tn.join(", ")) : "";
   let bestaetigung;
   if (a.bestaetigung) {
-    const titel = `${a.titel}${wer ? ": " + wer : ""}${param && a.param === "version" ? " auf SVWS " + param : ""}?`;
+    const titel = `${a.titel}${wer ? ": " + wer : ""}${param && a.param === "version" ? " auf SVWS " + param : ""}${param && a.param === "client" ? " " + param : ""}?`;
     bestaetigung = await frage(titel, (AKTIONS_TEXT[aktion] || "").replace("{param}", param || ""), a.bestaetigung !== "ja" ? a.bestaetigung : null);
     if (!bestaetigung) return;
   }

@@ -231,11 +231,22 @@ def vd_stand():
 
 
 def client_stand():
-    # SchILD3-Client fuer die Teilnehmer-PCs (schild3-client.sh laden): WEBROOT/schild3-client/aktuell.json
+    # SchILD3-Client fuer die Teilnehmer-PCs (schild3-client.sh): je gespeicherter Version v<V>.json,
+    # die zur Installation ausgewaehlte steht in aktuell.json
+    ordner = os.path.join(WEBROOT, "schild3-client")
+    versionen, ausgewaehlt = [], None
     try:
-        return json.load(open(os.path.join(WEBROOT, "schild3-client", "aktuell.json"), encoding="utf-8"))
+        for name in os.listdir(ordner):
+            if re.fullmatch(r"v\d+\.\d+\.\d+\.json", name):
+                try:
+                    versionen.append(json.load(open(os.path.join(ordner, name), encoding="utf-8")))
+                except Exception:
+                    pass
+        ausgewaehlt = json.load(open(os.path.join(ordner, "aktuell.json"), encoding="utf-8")).get("version")
     except Exception:
-        return None
+        pass
+    versionen.sort(key=lambda x: [int(t) for t in str(x.get("version", "0.0.0")).split(".")], reverse=True)
+    return {"versionen": versionen, "ausgewaehlt": ausgewaehlt}
 
 
 def vd_zip(tn):
@@ -433,6 +444,8 @@ AKTIONEN = {
     "tn_wenom":        {"titel": "WeNoM einspielen", "cmd": ["wenom-aktualisieren.sh"], "tn": True, "bestaetigung": "ja"},
     "client_pruefen":  {"titel": "SchILD3-Client pruefen", "cmd": ["schild3-client.sh", "pruefen"], "param": "version"},
     "client_laden":    {"titel": "SchILD3-Client auf den Server laden", "cmd": ["schild3-client.sh", "laden"], "param": "version"},
+    "client_waehlen":  {"titel": "SchILD3-Client zur Installation auswaehlen", "cmd": ["schild3-client.sh", "waehlen"], "param": "client"},
+    "client_loeschen": {"titel": "SchILD3-Client vom Server loeschen", "cmd": ["schild3-client.sh", "loeschen"], "param": "client", "bestaetigung": "ja"},
     "pc_anwenden":     {"titel": "PC-Zuordnung anwenden", "cmd": ["pc-zuordnung.sh", "anwenden"]},
     "alles_loeschen":  {"titel": "Alles loeschen",     "cmd": ["alles-loeschen.sh"], "stdin": "LOESCHEN\n", "bestaetigung": "LOESCHEN"},
 }
@@ -468,7 +481,7 @@ class Auftraege:
             if self.laufend:
                 return None, f"Es laeuft schon ein Auftrag ({self.laufend['titel']}). Bitte warten."
             aid = time.strftime("%Y%m%d-%H%M%S") + "-" + secrets.token_hex(2)
-            eintrag = {"id": aid, "aktion": aktion, "titel": a["titel"] + (f" {param}" if param and a.get("param") == "version" else ""), "tn": tn, "benutzer": benutzer,
+            eintrag = {"id": aid, "aktion": aktion, "titel": a["titel"] + (f" {param}" if param and a.get("param") in ("version", "client") else ""), "tn": tn, "benutzer": benutzer,
                        "start": time.time(), "ende": None, "rc": None, "befehl": " ".join(args)}
             self.liste.append(eintrag)
             self.laufend = eintrag
@@ -777,6 +790,10 @@ class Handler(BaseHTTPRequestHandler):
                 param = str(body.get("param", ""))
                 if not re.fullmatch(r"\d{1,3}\.\d{1,3}\.\d{1,4}", param):
                     return self.senden(400, {"fehler": "Version bitte im Format 1.2.3 angeben."})
+            elif a.get("param") == "client":
+                param = str(body.get("param", ""))
+                if param not in [x.get("version") for x in client_stand()["versionen"]]:
+                    return self.senden(400, {"fehler": "Diese SchILD3-Version ist nicht auf dem Server gespeichert."})
             elif a.get("param") == "sicherung":
                 param = str(body.get("param", ""))
                 if param not in [x["datei"] for x in sicherungen(conf()["vorlage_id"])]:
