@@ -146,6 +146,17 @@
     </div>
     <p class="hinweis" id="client-stand"></p>
     <table id="client-versionen" class="sicherungen"><tbody></tbody></table>
+    <div id="vpn-karte" hidden>
+    <h3>Fernzugang (VPN)</h3>
+    <p class="hinweis">WireGuard-VPN für Online-Schulungen. Der Admin-Zugang erreicht alles (Proxmox, diese Oberfläche, alle Container), jeder Teilnehmer nur die Startseite und seinen eigenen Container. Paket je Teilnehmer: VPN-Datei, Verbindungsdateien und Anleitung, z. B. per IServ-Mail verschicken.</p>
+    <p class="hinweis" id="vpn-info"></p>
+    <div class="knoepfe">
+      <button data-aktion="vpn_einrichten">VPN einrichten/aktualisieren</button>
+      <button data-aktion="vpn_status">Wer ist verbunden?</button>
+    </div>
+    <p class="hinweis" id="vpn-stand"></p>
+    <div id="vpn-links" class="knoepfe"></div>
+    </div>
     <p class="hinweis" id="schutz-info"></p>
   </section>
   </div>

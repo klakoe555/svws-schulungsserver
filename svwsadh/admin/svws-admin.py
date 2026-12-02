@@ -54,6 +54,11 @@ def conf():
         "netz_modus": c.get("NETZ_MODUS", "nat"),
         "tn_ip_basis": int(c.get("TN_IP_BASIS", "100")),
         "vorlage_ip_ende": int(c.get("VORLAGE_IP_ENDE", "200")),
+        "vpn_id": c.get("VPN_ID", ""),
+        "vpn_ip": c.get("VPN_IP", ""),
+        "vpn_port": c.get("VPN_PORT", "51820"),
+        "vpn_endpoint": c.get("VPN_ENDPOINT", "") or c.get("SERVER_DNS", ""),
+        "vpn_anzahl": int(c.get("VPN_ANZAHL", "") or c.get("ANZAHL", "20")),
     }
 
 
@@ -210,7 +215,7 @@ def status_gesamt():
         pass
     return {"teilnehmer": zeilen, "vorlage": v, "host": host, "server_ip": c["server_ip"],
             "anzahl": c["anzahl"], "geschuetzt": c["geschuetzt"], "netz_vorhanden": c["netz_vorhanden"], "netz_modus": c["netz_modus"],
-            "auftrag": AUFTRAEGE.laufend_id(), "verbindungsdateien": vd_stand(), "schild3_client": client_stand(),
+            "auftrag": AUFTRAEGE.laufend_id(), "verbindungsdateien": vd_stand(), "schild3_client": client_stand(), "vpn": vpn_stand(),
             "svws_version": c["svws_version"],
             "module": {"konferenz_version": c["konferenz_version"], "wenom": c["wenom"]},
             "sicherungen": sicherungen(c["vorlage_id"]), "zeit": time.strftime("%H:%M:%S")}
@@ -256,6 +261,84 @@ def client_stand():
         pass
     versionen.sort(key=lambda x: [int(t) for t in str(x.get("version", "0.0.0")).split(".")], reverse=True)
     return {"versionen": versionen, "ausgewaehlt": ausgewaehlt}
+
+
+VPN_DIR = os.path.join(SKRIPT_DIR, "vpn")
+VPN_ANLEITUNG = """SVWS-Schulung - Fernzugang fuer Teilnehmer {n}
+=================================================
+
+In diesem Paket:
+  SVWS-Schulung_tln{nn}.conf   Ihr persoenlicher VPN-Zugang (nicht weitergeben!)
+  *.con                        Verbindungsdateien fuer SchILD3
+
+1. WireGuard installieren (einmalig, kostenlos):
+   https://www.wireguard.com/install/  ->  "Download Windows Installer"
+
+2. WireGuard starten -> "Tunnel aus Datei importieren"
+   -> Datei SVWS-Schulung_tln{nn}.conf auswaehlen -> "Aktivieren".
+   Status "Aktiv" = Sie sind mit dem Schulungsserver verbunden.
+
+3. Ihre persoenliche Startseite im Browser:
+   http://{server}/tln/{n}
+
+4. SVWS-Web-Client im Browser:
+   https://{adresse}:{svws}/
+   (Hinweis zum Zertifikat einmal bestaetigen: "Erweitert" -> "Weiter zu ...")
+
+5. SchILD3: die .con-Dateien in den Ordner "Connection-Files" Ihres
+   SVWS-Arbeitsverzeichnisses kopieren, SchILD3 starten und die Verbindung waehlen.
+
+Nach der Schulung in WireGuard "Deaktivieren". Ohne aktiven Tunnel ist der
+Schulungsserver nicht erreichbar.
+"""
+
+
+def vpn_stand():
+    c = conf()
+    if not c["vpn_id"]:
+        return None
+    stand = None
+    try:
+        stand = open(os.path.join(VPN_DIR, "stand"), encoding="utf-8").read().strip()
+    except OSError:
+        pass
+    namen = sorted(d[:-5] for d in os.listdir(VPN_DIR) if d.endswith(".conf")) if os.path.isdir(VPN_DIR) else []
+    return {"stand": stand, "zugaenge": namen, "id": c["vpn_id"], "ip": c["vpn_ip"], "port": c["vpn_port"],
+            "endpoint": c["vpn_endpoint"], "anzahl": c["vpn_anzahl"]}
+
+
+def vpn_paket(name):
+    """ZIP fuer einen Zugang: admin -> nur admin.conf; tlnNN -> VPN-Datei + .con + Anleitung; alle -> alle Teilnehmer."""
+    import io, zipfile
+    if name == "alle":
+        puffer = io.BytesIO()
+        with zipfile.ZipFile(puffer, "w", zipfile.ZIP_DEFLATED) as z:
+            for d in (sorted(os.listdir(VPN_DIR)) if os.path.isdir(VPN_DIR) else []):
+                if re.fullmatch(r"tln\d\d\.conf", d):
+                    z.writestr(f"Fernzugang_Tln{d[3:5]}.zip", vpn_paket(d[:-5]))
+        return puffer.getvalue()
+    pfad = os.path.join(VPN_DIR, name + ".conf")
+    if not os.path.exists(pfad):
+        return None
+    if name == "admin":
+        return open(pfad, "rb").read()
+    n = int(name[3:])
+    c = conf()
+    if c["netz_modus"] == "direkt":
+        adresse, svws = f"{c['netz']}.{c['tn_ip_basis'] + n}", 8443
+    else:
+        adresse, svws = c["server_ip"], c["svws_basis"] + n
+    puffer = io.BytesIO()
+    with zipfile.ZipFile(puffer, "w", zipfile.ZIP_DEFLATED) as z:
+        z.write(pfad, f"SVWS-Schulung_tln{n:02d}.conf")
+        ordner = os.path.join(SKRIPT_DIR, "verbindungsdateien", f"Tln_{n:02d}")
+        if os.path.isdir(ordner):
+            for d in sorted(os.listdir(ordner)):
+                if d.endswith(".con"):
+                    z.write(os.path.join(ordner, d), d)
+        z.writestr("ANLEITUNG.txt", VPN_ANLEITUNG.format(n=n, nn=f"{n:02d}", server=c["server_ip"], adresse=adresse,
+                                                          svws=svws).replace("\n", "\r\n"))
+    return puffer.getvalue()
 
 
 def vd_zip(tn):
@@ -455,6 +538,8 @@ AKTIONEN = {
     "client_laden":    {"titel": "SchILD3-Client auf den Server laden", "cmd": ["schild3-client.sh", "laden"], "param": "version"},
     "client_waehlen":  {"titel": "SchILD3-Client zur Installation auswaehlen", "cmd": ["schild3-client.sh", "waehlen"], "param": "client"},
     "client_loeschen": {"titel": "SchILD3-Client vom Server loeschen", "cmd": ["schild3-client.sh", "loeschen"], "param": "client", "bestaetigung": "ja"},
+    "vpn_einrichten":  {"titel": "VPN einrichten/aktualisieren", "cmd": ["vpn.sh", "einrichten"], "bestaetigung": "ja"},
+    "vpn_status":      {"titel": "VPN-Status", "cmd": ["vpn.sh", "status"]},
     "pc_anwenden":     {"titel": "PC-Zuordnung anwenden", "cmd": ["pc-zuordnung.sh", "anwenden"]},
     "alles_loeschen":  {"titel": "Alles loeschen",     "cmd": ["alles-loeschen.sh"], "stdin": "LOESCHEN\n", "bestaetigung": "LOESCHEN"},
 }
@@ -659,6 +744,16 @@ class Handler(BaseHTTPRequestHandler):
         if pfad.path == "/api/moderation":
             return self.senden(200, {"moderatoren": mod_lesen(), "max": MOD_ANZAHL,
                                      "veroeffentlicht": os.path.exists(os.path.join(WEBROOT, "moderation.json"))})
+        if pfad.path == "/api/vpn":
+            name = urllib.parse.parse_qs(pfad.query).get("name", [""])[0]
+            if not re.fullmatch(r"admin|alle|tln(0[1-9]|1[0-9]|20)", name):
+                return self.senden(400, {"fehler": "ungueltiger Zugang"})
+            daten = vpn_paket(name)
+            if not daten:
+                return self.senden(404, {"fehler": "Noch keine VPN-Zugaenge. Erst 'VPN einrichten' ausfuehren."})
+            datei = {"admin": "SVWS-Schulung_admin.conf", "alle": "Fernzugang_alle_Teilnehmer.zip"}.get(name, f"Fernzugang_Tln{name[3:]}.zip")
+            audit(f"VPN-DOWNLOAD {s['benutzer']} {datei}")
+            return self.senden(200, daten, "application/octet-stream", {"Content-Disposition": f'attachment; filename="{datei}"'})
         if pfad.path == "/api/download":
             q = urllib.parse.parse_qs(pfad.query)
             roh = q.get("tn", [""])[0]

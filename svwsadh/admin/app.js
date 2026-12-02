@@ -125,6 +125,7 @@ async function ladeStatus() {
   $("#vd-link").hidden = !STATUS.verbindungsdateien;
   $("#vd-stand").textContent = STATUS.verbindungsdateien ? `Zuletzt erstellt: ${STATUS.verbindungsdateien}. Einzeln je Teilnehmer: Link „.con“ in der Tabelle.` : "Noch nicht erstellt.";
   zeichneClient();
+  zeichneVpn();
   sperreKnoepfe();
 }
 
@@ -243,6 +244,21 @@ document.querySelectorAll("[data-param]").forEach((b) => b.addEventListener("cli
   if (!/^\d{1,3}\.\d{1,3}\.\d{1,4}$/.test(v)) return meldung("Bitte eine Version im Format 1.2.3 eintragen.", true);
   ausfuehren(b.dataset.param, [], v);
 }));
+function zeichneVpn() {
+  const v = STATUS.vpn, box = $("#vpn-karte");
+  box.hidden = !v;
+  if (!v) return;
+  $("#vpn-info").textContent = `Container ${v.id} (${v.ip}), öffentlich ${v.endpoint}:${v.port}/udp. Im IServ/Router der Schule nötig: UDP ${v.port} → ${v.ip}:${v.port}.`;
+  $("#vpn-stand").textContent = v.stand ? `Zugänge erzeugt: ${v.stand} (${v.zugaenge.length} Dateien).` : "Noch nicht eingerichtet.";
+  const z = $("#vpn-links"); z.replaceChildren();
+  if (!v.zugaenge.length) return;
+  z.append(el("a", { href: "/api/vpn?name=admin", text: "Admin-Zugang", class: "knopf-link" }),
+    el("a", { href: "/api/vpn?name=alle", text: "Alle Teilnehmer (ZIP)", class: "knopf-link" }));
+  const t = el("div", { class: "vpn-tn" });
+  for (const name of v.zugaenge.filter((x) => x !== "admin"))
+    t.append(el("a", { href: `/api/vpn?name=${name}`, text: name.replace("tln", "Tln "), class: "klein-link", title: "VPN-Datei, Verbindungsdateien und Anleitung für diesen Teilnehmer" }));
+  z.append(t);
+}
 function zeichneClient() {
   const sc = STATUS.schild3_client || { versionen: [], ausgewaehlt: null };
   const tb = $("#client-versionen tbody"); tb.replaceChildren();
