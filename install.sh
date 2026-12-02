@@ -127,8 +127,11 @@ sed -i 's/\r$//' "$ZIEL"/*.sh "$ZIEL"/admin/*.sh "$ZIEL"/admin/*.py "$ZIEL/pc-zu
 if [ -z "${BUILD_SHA:-}" ] && command -v git >/dev/null && git -C "$QUELLE" rev-parse HEAD >/dev/null 2>&1; then
   BUILD_SHA=$(git -C "$QUELLE" rev-parse HEAD); BUILD_NR=$(git -C "$QUELLE" rev-list --count HEAD); BUILD_DATUM=$(git -C "$QUELLE" log -1 --format=%cs)
 fi
-printf 'nr=%s\nsha=%s\ndatum=%s\nvariante=%s\ninstalliert=%s\n' "${BUILD_NR:-?}" "${BUILD_SHA:0:7}" "${BUILD_DATUM:-}" "$VARIANTE" "$(date '+%Y-%m-%d %H:%M')" > "$ZIEL/BUILD"
-log "Skripte nach $ZIEL kopiert (Build ${BUILD_NR:-?}${BUILD_SHA:+, ${BUILD_SHA:0:7}})."
+# Versionsnummer: 2.0 = Commit Nr. 23 im Repository, jede weitere Aenderung zaehlt um eins hoch (2.1, 2.2, ...)
+VERSION_BASIS=23
+if [[ "${BUILD_NR:-}" =~ ^[0-9]+$ ]] && (( BUILD_NR >= VERSION_BASIS )); then VERSION="2.$(( BUILD_NR - VERSION_BASIS ))"; else VERSION="?"; fi
+printf 'version=%s\nnr=%s\nsha=%s\ndatum=%s\nvariante=%s\ninstalliert=%s\n' "$VERSION" "${BUILD_NR:-?}" "${BUILD_SHA:0:7}" "${BUILD_DATUM:-}" "$VARIANTE" "$(date '+%Y-%m-%d %H:%M')" > "$ZIEL/BUILD"
+log "Skripte nach $ZIEL kopiert (Version $VERSION, Build ${BUILD_NR:-?}${BUILD_SHA:+, ${BUILD_SHA:0:7}})."
 
 if [ "$BACKUPS" = 1 ]; then
   n=0

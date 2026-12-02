@@ -157,4 +157,4 @@ button.schalter.an:hover:not(:disabled) { color: #fff; filter: brightness(1.1); 
 .modul-tabelle .marke.an { background: var(--gruen); }
 .modul-tabelle .marke.aus { background: var(--rot); }
 .vpn-tn { display: flex; flex-wrap: wrap; gap: .3rem; width: 100%; }
-.build { opacity: .7; font-size: .85em; margin-right: .5em; }
+.version { font-size: .5em; font-weight: 400; opacity: .75; margin-left: .6em; white-space: nowrap; }

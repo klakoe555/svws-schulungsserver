@@ -633,6 +633,9 @@ class Handler(BaseHTTPRequestHandler):
         if pfad.path in ("/app.js", "/app.css"):
             typ = "application/javascript; charset=utf-8" if pfad.path.endswith(".js") else "text/css; charset=utf-8"
             return self.senden(200, open(os.path.join(HIER, pfad.path[1:]), "rb").read(), typ)
+        if pfad.path == "/api/version":
+            b = build_info()
+            return self.senden(200, {k: b.get(k, "") for k in ("version", "nr", "sha", "datum", "variante", "installiert")})
         s = self.sitzung()
         if pfad.path == "/api/ich":
             if not s:

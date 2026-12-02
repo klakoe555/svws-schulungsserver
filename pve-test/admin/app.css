@@ -156,4 +156,4 @@ button.schalter.an:hover:not(:disabled) { color: #fff; filter: brightness(1.1); 
 .modul-tabelle .marke { display: inline-block; width: .8rem; height: .8rem; border-radius: 50%; margin-right: .5rem; vertical-align: -1px; background: var(--grau); }
 .modul-tabelle .marke.an { background: var(--gruen); }
 .modul-tabelle .marke.aus { background: var(--rot); }
-.build { opacity: .7; font-size: .85em; margin-right: .5em; }
+.version { font-size: .5em; font-weight: 400; opacity: .75; margin-left: .6em; white-space: nowrap; }

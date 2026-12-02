@@ -2,6 +2,12 @@
 // Admin-Oberflaeche SVWS-Schulung: nur Anzeige und Aufruf fester Aktionen ueber /api/aktion.
 const $ = (s) => document.querySelector(s);
 let ICH = null, STATUS = null, auswahl = new Set();
+// Versionsnummer links in der Kopfleiste (auch vor der Anmeldung); schreibt install.sh bei jeder Aktualisierung
+fetch("/api/version").then((r) => (r.ok ? r.json() : {})).then((b) => {
+  const v = document.getElementById("version");
+  v.textContent = b.version && b.version !== "?" ? `Version ${b.version}` : "";
+  v.title = b.nr ? `Build ${b.nr} (Stand ${b.sha || "?"} vom ${(b.datum || "?").split("-").reverse().join(".")}), Variante ${b.variante || "?"}, installiert ${b.installiert || "?"}` : "";
+}).catch(() => {});
 let logId = null, logPos = 0, logTimer = null, statusTimer = null;
 
 const ZUSTAND = { running: ["läuft", "gruen"], stopped: ["gestoppt", "grau"], fehlt: ["fehlt", "leer"],
@@ -86,9 +92,6 @@ async function start() {
   try { ICH = await api("/api/ich"); } catch (e) { return zeigeLogin(); }
   $("#login").hidden = true; $("#app").hidden = false; $("#kopf-rechts").hidden = false;
   $("#benutzer").textContent = ICH.benutzer;
-  const b = ICH.build || {};
-  $("#build").textContent = b.nr ? `Build ${b.nr}` : "Build ?";
-  $("#build").title = b.nr ? `Stand ${b.sha || "?"} vom ${(b.datum || "?").split("-").reverse().join(".")}, Variante ${b.variante || "?"}, installiert ${b.installiert || "?"}` : "Keine Datei BUILD (Skripte nicht mit install.sh installiert)";
   await ladeStatus();
   await ladePc();
   await ladeTermine();
