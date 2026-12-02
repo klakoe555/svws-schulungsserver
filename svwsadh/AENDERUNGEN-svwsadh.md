@@ -80,3 +80,15 @@ Netzplan: `_Dokumentation/Netzplan_Schulungsnetz_svwsadh.pdf`. Noch nicht auf de
 ## 02.12.2026: Verbindungsdateien nach H:\
 
 Im Schulungsraum liegt das SVWS-Arbeitsverzeichnis auf **H:** (Benutzerlaufwerk). `Verbindungsdateien holen.cmd` hat dafür oben die neue Zeile `set ZIELORDNER=H:\SVWS-Arbeitsverzeichnis\Connection-Files` und übergibt sie mit `-Ziel` an `verbindungsdateien-holen.ps1` (Standardwert dort ebenfalls H:\). Hinweistexte angepasst in `tln.html` (Kasten Anmeldung, in `schild3-web.sh` neu gepackt), `admin/index.html`, `verbindungsdateien-erstellen.sh`, `LIESMICH.txt`, README. Auf pve wirksam nach `--nur-dateien`-Update und `bash schild3-web.sh 15`.
+
+## 02.12.2026: SchILD3-Client auf die Teilnehmer-PCs verteilen
+
+Der Server kann die PCs nicht erreichen, der Lehrer-PC schon (Admin-Freigabe `\PC\C$`). Daher zwei Teile:
+
+| Datei | Änderung |
+|---|---|
+| `schild3-client.sh` (neu) | `pruefen [V]` listet die neuesten Versionen von github.com/SVWS-NRW/Schild-NRW-3 und prüft V; `laden V` lädt `Setup_SchILD3_vV.zip`, prüft sie (ZIP heil, `SchILD30.exe` vorhanden) und legt sie mit `aktuell.json` (Version, Größe, SHA-256) unter `/var/www/schild3/schild3-client/` ab (ältere ZIPs dort werden entfernt). nginx liefert den Ordner über die vorhandene Regel `location /` aus, `schild3-web.sh` muss nicht neu laufen. |
+| `admin/svws-admin.py`, `app.js`, `index.html` | Reiter Server, Abschnitt „SchILD3-Client für die Teilnehmer-PCs“: Version, „Auf GitHub prüfen“, „Auf den Server laden“, Anzeige der bereitgestellten Version |
+| `../verteilung/SchILD3-Client verteilen.cmd`, `schild3-client-verteilen.ps1` (neu) | Lehrer-PC: holt `aktuell.json` und die ZIP (Zwischenspeicher `%LOCALAPPDATA%\SchILD3-Verteilung`, SHA-256-Prüfung), entpackt sie einmal und kopiert sie mit robocopy nach `\PC\C$\Program Files (x86)\SchILD-NRW3` auf 10.10.207.2–16. Je PC: Port-445-Test (1,5 s), installierte Version (`SchILD30.exe`), gleiche Version wird übersprungen, geöffnetes SchILD3 (Datei gesperrt) und PCs ohne Installation werden als Fehler gemeldet. Optionen `-NurPruefen`, `-PCs`, `-Erzwingen`, `-Benutzer`. Protokoll im Zwischenspeicher. |
+
+Getestet am 02.12.2026 lokal: `schild3-client.sh pruefen/laden` (3.6.0, dann 3.6.1, ungültige Version), Verteilskript gegen nachgebildete PC-Ordner (veraltet → aktualisiert, nicht installiert, gesperrt, schon aktuell, nicht erreichbar, Server nicht erreichbar), Admin-Oberfläche im Testmodus. Auf svwsadh und im Schulungsraum noch nicht ausgeführt.

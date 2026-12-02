@@ -18,3 +18,23 @@ Neue Dateien auf dem Server: Admin-Oberflaeche "Verbindungsdateien neu erstellen
 
 Knopf auf der persoenlichen Startseite: Der erste Lauf dieses Skripts (Doppelklick oder Autostart)
 richtet fuer den Windows-Benutzer den Knopf "Verbindungsdateien holen" ein. Danach genuegt der Knopf.
+
+----------------------------------------------------------------------
+SchILD3-Client auf alle Teilnehmer-PCs verteilen (nur auf dem LEHRER-PC)
+
+  SchILD3-Client verteilen.cmd
+  schild3-client-verteilen.ps1
+
+1. Admin-Oberflaeche, Reiter Server, "SchILD3-Client fuer die Teilnehmer-PCs":
+   Version eintragen (z. B. 3.6.1, siehe github.com/SVWS-NRW/Schild-NRW-3/releases),
+   "Auf GitHub pruefen", dann "Auf den Server laden".
+2. Auf den Teilnehmer-PCs SchILD3 schliessen.
+3. Am Lehrer-PC (Konto mit Adminrechten auf den PCs) Doppelklick auf "SchILD3-Client verteilen.cmd".
+   Es holt die ZIP vom Server und kopiert sie ueber \PC\C$ nach
+   C:\Program Files (x86)\SchILD-NRW3 auf jeden PC (nur dort, wo die Version abweicht).
+   Am Ende steht je PC: vorher -> nachher, aktualisiert / schon aktuell / FEHLER.
+Oben in der .cmd: SCHULUNGSSERVER, TEILNEHMER_PCS (10.10.207.2-16), ORDNER.
+Nur nachsehen:      "SchILD3-Client verteilen.cmd" -NurPruefen
+Einen PC nachholen: "SchILD3-Client verteilen.cmd" -PCs 10.10.207.5
+Voraussetzung: SchILD3 ist auf dem PC schon einmal mit dem Setup installiert (Registrierung der OCX/DLL);
+danach wird nur noch der Programmordner ueberschrieben. In "Apps & Features" bleibt die alte Nummer stehen.

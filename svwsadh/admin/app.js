@@ -124,6 +124,8 @@ async function ladeStatus() {
   $("#stand").textContent = "Stand " + STATUS.zeit;
   $("#vd-link").hidden = !STATUS.verbindungsdateien;
   $("#vd-stand").textContent = STATUS.verbindungsdateien ? `Zuletzt erstellt: ${STATUS.verbindungsdateien}. Einzeln je Teilnehmer: Link „.con“ in der Tabelle.` : "Noch nicht erstellt.";
+  const sc = STATUS.schild3_client;
+  $("#client-stand").textContent = sc ? `Auf dem Server bereitgestellt: SchILD3 ${sc.version} (${Math.round(sc.groesse / 1e6)} MB, geladen ${sc.stand}).` : "Noch keine Version auf dem Server bereitgestellt.";
   sperreKnoepfe();
 }
 
@@ -216,7 +218,7 @@ function zeigeAuswahl() {
 function sperreKnoepfe() {
   const laeuft = !!(STATUS && STATUS.auftrag) || !!laufenderAuftrag;
   document.querySelectorAll("[data-sammel]").forEach((b) => (b.disabled = laeuft || auswahl.size === 0));
-  document.querySelectorAll("[data-aktion],[data-einzel],[data-param],[data-modul],#pc-speichern").forEach((b) => (b.disabled = laeuft));
+  document.querySelectorAll("[data-aktion],[data-einzel],[data-param],[data-modul],[data-client],#pc-speichern").forEach((b) => (b.disabled = laeuft));
 }
 
 function waehle(alle) {
@@ -231,6 +233,11 @@ document.querySelectorAll("[data-modul]").forEach((b) => b.addEventListener("cli
   const v = $("#konf-version").value.trim() || (STATUS && STATUS.module && STATUS.module.konferenz_version) || "";
   if (!/^\d{1,3}\.\d{1,3}\.\d{1,4}$/.test(v)) return meldung("Bitte eine Version der Konferenzübersicht im Format 1.2.3 eintragen.", true);
   ausfuehren(b.dataset.modul, [], v);
+}));
+document.querySelectorAll("[data-client]").forEach((b) => b.addEventListener("click", () => {
+  const v = $("#client-version").value.trim();
+  if (!/^\d{1,3}\.\d{1,3}\.\d{1,4}$/.test(v)) return meldung("Bitte eine SchILD3-Version im Format 1.2.3 eintragen (siehe github.com/SVWS-NRW/Schild-NRW-3/releases).", true);
+  ausfuehren(b.dataset.client, [], v);
 }));
 document.querySelectorAll("[data-param]").forEach((b) => b.addEventListener("click", () => {
   const v = $("#version").value.trim();

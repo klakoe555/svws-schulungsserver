@@ -201,7 +201,7 @@ def status_gesamt():
         pass
     return {"teilnehmer": zeilen, "vorlage": v, "host": host, "server_ip": c["server_ip"],
             "anzahl": c["anzahl"], "geschuetzt": c["geschuetzt"], "netz_vorhanden": c["netz_vorhanden"],
-            "auftrag": AUFTRAEGE.laufend_id(), "verbindungsdateien": vd_stand(),
+            "auftrag": AUFTRAEGE.laufend_id(), "verbindungsdateien": vd_stand(), "schild3_client": client_stand(),
             "svws_version": c["svws_version"],
             "module": {"konferenz_version": c["konferenz_version"], "wenom": c["wenom"]},
             "sicherungen": sicherungen(c["vorlage_id"]), "zeit": time.strftime("%H:%M:%S")}
@@ -228,6 +228,14 @@ def sicherungen(vorlage_id):
 def vd_stand():
     pfad = os.path.join(SKRIPT_DIR, "verbindungsdateien", "verbindungsdateien.zip")
     return time.strftime("%d.%m.%Y %H:%M", time.localtime(os.path.getmtime(pfad))) if os.path.exists(pfad) else None
+
+
+def client_stand():
+    # SchILD3-Client fuer die Teilnehmer-PCs (schild3-client.sh laden): WEBROOT/schild3-client/aktuell.json
+    try:
+        return json.load(open(os.path.join(WEBROOT, "schild3-client", "aktuell.json"), encoding="utf-8"))
+    except Exception:
+        return None
 
 
 def vd_zip(tn):
@@ -423,6 +431,8 @@ AKTIONEN = {
     "konferenz_pruefen": {"titel": "Konferenz-Version pruefen", "cmd": ["konferenz-aktualisieren.sh", "pruefen"], "param": "version"},
     "tn_konferenz":    {"titel": "Konferenzuebersicht einspielen", "cmd": ["konferenz-aktualisieren.sh"], "tn": True, "bestaetigung": "ja"},
     "tn_wenom":        {"titel": "WeNoM einspielen", "cmd": ["wenom-aktualisieren.sh"], "tn": True, "bestaetigung": "ja"},
+    "client_pruefen":  {"titel": "SchILD3-Client pruefen", "cmd": ["schild3-client.sh", "pruefen"], "param": "version"},
+    "client_laden":    {"titel": "SchILD3-Client auf den Server laden", "cmd": ["schild3-client.sh", "laden"], "param": "version"},
     "pc_anwenden":     {"titel": "PC-Zuordnung anwenden", "cmd": ["pc-zuordnung.sh", "anwenden"]},
     "alles_loeschen":  {"titel": "Alles loeschen",     "cmd": ["alles-loeschen.sh"], "stdin": "LOESCHEN\n", "bestaetigung": "LOESCHEN"},
 }

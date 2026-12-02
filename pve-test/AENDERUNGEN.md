@@ -210,3 +210,7 @@ Lokal im Testmodus getestet und am 29.11.2026 auf pve eingespielt.
 Nachtrag: Reiter „Moderation“ mit ▲ ▼ zum Verschieben (Reihenfolge gilt auch auf den Startseiten); Kasten „Moderation“ auf /tln/n oben über „Dokumentation“.
 
 Nachtrag: Reiter „Vorlage“: „Module der Vorlage“ als einheitliche Tabelle (Modul | Version | in der Vorlage | neue Version | Knöpfe), nur Versionsnummern, Beschreibungstexte entfernt (Hinweis als Tooltip an der Überschrift).
+
+## 02.12.2026: SchILD3-Client verteilen
+
+Wie svwsadh (siehe `../svwsadh/AENDERUNGEN-svwsadh.md`): `schild3-client.sh`, Admin-Reiter Server „SchILD3-Client für die Teilnehmer-PCs“, Lehrer-PC-Skript in `../verteilung/`.
