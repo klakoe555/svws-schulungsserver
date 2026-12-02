@@ -60,7 +60,7 @@ function el(tag, attrs, ...kinder) {
 }
 
 // ---------------------------------------------------------------- Karteireiter (Container, Vorlage, Server, Startseiten)
-const REITER = ["container", "vorlage", "server", "startseiten", "termine", "moderation"];
+const REITER = ["container", "vorlage", "server", "startseiten", "termine", "moderation", "vpn"];
 function zeigeReiter(name) {
   if (!REITER.includes(name)) name = "container";
   document.querySelectorAll("[data-reiter]").forEach((b) => b.setAttribute("aria-selected", String(b.dataset.reiter === name)));
@@ -261,6 +261,7 @@ document.querySelectorAll("[data-param]").forEach((b) => b.addEventListener("cli
 function zeichneVpn() {
   const v = STATUS.vpn, box = $("#vpn-karte");
   box.hidden = !v;
+  $("#vpn-fehlt").hidden = !!v;
   if (!v) return;
   $("#vpn-info").textContent = `Container ${v.id} (${v.ip}), öffentlich ${v.endpoint}:${v.port}/udp. Im IServ/Router der Schule nötig: UDP ${v.port} → ${v.ip}:${v.port}.`;
   $("#vpn-stand").textContent = v.stand ? `Zugänge erzeugt: ${v.stand} (${v.zugaenge.length} Dateien).` : "Noch nicht eingerichtet.";

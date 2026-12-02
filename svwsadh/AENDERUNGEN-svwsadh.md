@@ -119,6 +119,7 @@ Getestet am 02.12.2026 in Docker (debian:trixie, echtes WireGuard): zweimaliger 
 | `vpn-ct.sh` | neue Parameter `VPN_GUELTIG_BIS`: nftables-Regel ganz oben in `forward` sperrt 10.250.250.11–30 ab dem Folgetag 00:00 (`meta time`), auch bestehende Verbindungen; admin (.2) nie |
 | `admin/…` | Karte „Fernzugang (VPN)“: Auswahl + „Neuer Schlüssel“ für einzelne Teilnehmer (vpn.sh neu tlnNN, mit Bestätigung, z. B. bei weitergegebener Datei); Datumsfeld „Teilnehmer-Zugang gültig bis“ + Speichern / Ohne Ablauf, „Neue Schlüssel für alle Teilnehmer“ (mit Bestätigung), Anzeige gültig/abgelaufen; ANLEITUNG.txt im Paket nennt das Datum |
 
+Seit 02.12.2026 abends steht alles in einem eigenen Reiter „VPN“ (vorher Reiter Server).
 Getestet am 02.12.2026 in Docker mit echtem WireGuard: Datum gestern → tln01 gesperrt (Container und Startseite), admin erreicht weiter 8006; Datum heute → tln01 erreicht alles Erlaubte; ohne Datum → keine Sperrregel. Admin-Oberfläche im Testmodus: Anzeige, ungültiges Datum → 400, „Neue Schlüssel“ ohne Bestätigung → 400.
 
 ## 02.12.2026: Laptop-Test auf pve 192.168.178.12

@@ -6,7 +6,7 @@
 #   - der Zugang "admin" alles: Proxmox (8006), Admin-Oberflaeche (8450), Startseite, alle Teilnehmer-Container
 #   - der Zugang "tlnNN" nur die Startseite (Port 80) und seinen eigenen Container (SVWS, Datenbank, Konferenz, WeNoM)
 # Die Konfigurationsdateien fuer die WireGuard-App liegen danach in  vpn/admin.conf, vpn/tln01.conf ...
-# (Admin-Oberflaeche, Reiter Server: Download je Teilnehmer zusammen mit den Verbindungsdateien).
+# (Admin-Oberflaeche, Reiter VPN: Download je Teilnehmer zusammen mit den Verbindungsdateien).
 #
 # Aufruf:
 #   ./vpn.sh einrichten        Container anlegen (falls noetig) und WireGuard einrichten/aktualisieren
@@ -110,7 +110,7 @@ einrichten() {
     log "Teilnehmer-Zugaenge ohne Ablaufdatum."
   fi
   log "Fertig. Im IServ/Router der Schule muss eingetragen sein:  UDP $VPN_PORT  ->  $VPN_IP:$VPN_PORT"
-  log "Teilnehmer verbinden sich mit $VPN_ENDPOINT:$VPN_PORT (Dateien: $VPN_DIR, Admin-Oberflaeche Reiter Server)."
+  log "Teilnehmer verbinden sich mit $VPN_ENDPOINT:$VPN_PORT (Dateien: $VPN_DIR, Admin-Oberflaeche Reiter VPN)."
 }
 
 # Client-Dateien auf den Host holen (fuer die Admin-Oberflaeche)

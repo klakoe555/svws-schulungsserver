@@ -37,6 +37,7 @@
     <button role="tab" data-reiter="startseiten">Startseiten</button>
     <button role="tab" data-reiter="termine">Termine</button>
     <button role="tab" data-reiter="moderation">Moderation</button>
+    <button role="tab" data-reiter="vpn">VPN</button>
   </nav>
 
   <div class="reiter-inhalt" data-inhalt="container" role="tabpanel">
@@ -146,29 +147,6 @@
     </div>
     <p class="hinweis" id="client-stand"></p>
     <table id="client-versionen" class="sicherungen"><tbody></tbody></table>
-    <div id="vpn-karte" hidden>
-    <h3>Fernzugang (VPN)</h3>
-    <p class="hinweis">WireGuard-VPN für Online-Schulungen. Der Admin-Zugang erreicht alles (Proxmox, diese Oberfläche, alle Container), jeder Teilnehmer nur die Startseite und seinen eigenen Container. Paket je Teilnehmer: VPN-Datei, Verbindungsdateien und Anleitung, z. B. per IServ-Mail verschicken.</p>
-    <p class="hinweis" id="vpn-info"></p>
-    <div class="knoepfe">
-      <button data-aktion="vpn_einrichten">VPN einrichten/aktualisieren</button>
-      <button data-aktion="vpn_status">Wer ist verbunden?</button>
-    </div>
-    <p class="hinweis" id="vpn-stand"></p>
-    <p class="hinweis">Zugang nach der Schulung: Die Teilnehmer-Zugänge gelten bis einschließlich des gewählten Tages und sind danach automatisch gesperrt (auch laufende Verbindungen). Der Admin-Zugang ist nicht betroffen.</p>
-    <div class="knoepfe">
-      <label>Teilnehmer-Zugang gültig bis <input type="date" id="vpn-bis"></label>
-      <button id="vpn-bis-speichern">Speichern</button>
-      <button id="vpn-bis-aus">Ohne Ablauf</button>
-      <button data-aktion="vpn_neu_tln">Neue Schlüssel für alle Teilnehmer</button>
-    </div>
-    <p class="hinweis" id="vpn-gueltig-stand"></p>
-    <div class="knoepfe">
-      <label>Datei weitergegeben oder verloren? <select id="vpn-neu-wer"></select></label>
-      <button id="vpn-neu">Neuer Schlüssel</button>
-    </div>
-    <div id="vpn-links" class="knoepfe"></div>
-    </div>
     <p class="hinweis" id="schutz-info"></p>
   </section>
   </div>
@@ -240,6 +218,33 @@
     <div id="kal-liste" class="kal-liste"></div>
     <div class="knoepfe"><button class="haupt doku-speichern">Speichern</button> <span class="hinweis doku-stand"></span></div>
   </section>
+  </div>
+
+  <div class="reiter-inhalt" data-inhalt="vpn" role="tabpanel">
+  <section class="karte" id="vpn-karte">
+    <h2>Fernzugang (VPN)</h2>
+    <p class="hinweis">WireGuard-VPN für Online-Schulungen. Der Admin-Zugang erreicht alles (Proxmox, diese Oberfläche, alle Container), jeder Teilnehmer nur die Startseite und seinen eigenen Container. Paket je Teilnehmer: VPN-Datei, Verbindungsdateien und Anleitung, z. B. per IServ-Mail verschicken.</p>
+    <p class="hinweis" id="vpn-info"></p>
+    <div class="knoepfe">
+      <button data-aktion="vpn_einrichten">VPN einrichten/aktualisieren</button>
+      <button data-aktion="vpn_status">Wer ist verbunden?</button>
+    </div>
+    <p class="hinweis" id="vpn-stand"></p>
+    <p class="hinweis">Zugang nach der Schulung: Die Teilnehmer-Zugänge gelten bis einschließlich des gewählten Tages und sind danach automatisch gesperrt (auch laufende Verbindungen). Der Admin-Zugang ist nicht betroffen.</p>
+    <div class="knoepfe">
+      <label>Teilnehmer-Zugang gültig bis <input type="date" id="vpn-bis"></label>
+      <button id="vpn-bis-speichern">Speichern</button>
+      <button id="vpn-bis-aus">Ohne Ablauf</button>
+      <button data-aktion="vpn_neu_tln">Neue Schlüssel für alle Teilnehmer</button>
+    </div>
+    <p class="hinweis" id="vpn-gueltig-stand"></p>
+    <div class="knoepfe">
+      <label>Datei weitergegeben oder verloren? <select id="vpn-neu-wer"></select></label>
+      <button id="vpn-neu">Neuer Schlüssel</button>
+    </div>
+    <div id="vpn-links" class="knoepfe"></div>
+  </section>
+  <p class="hinweis" id="vpn-fehlt" hidden>In schulung.conf ist kein VPN eingetragen (VPN_ID, VPN_IP ...).</p>
   </div>
 
   <div class="reiter-inhalt" data-inhalt="moderation" role="tabpanel">
