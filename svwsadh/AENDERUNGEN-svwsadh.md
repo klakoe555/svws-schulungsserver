@@ -141,3 +141,4 @@ Nachtrag: `schild3-web.sh` (eingebettete tln.html): Kachel „SVWS-Laufbahnplanu
 ## 02.12.2026: Versionsnummer in der Kopfleiste
 
 `install.sh` schreibt bei jeder Aktualisierung `BUILD` mit `version=2.N` (N = Anzahl der Commits seit Nr. 23; 2.0 = Stand 8ea9573) und Build-Nr./Stand. Die Admin-Oberfläche zeigt „Version 2.N“ links in der Kopfleiste (auch vor der Anmeldung, `/api/version`), Details als Tooltip. Wichtig: nur Aktualisierungen mit `install.sh` zählen; von Hand kopierte Dateien ändern die Nummer nicht.
+Nachtrag: Startseite /tln/n nennt für den SVWS-Admin-Client jetzt den Datenbank-Benutzer (svwsschulung + Datenbank-Kennwort) statt „Admin, Kennwort leer“ (das gilt nur für den Web-Client).
