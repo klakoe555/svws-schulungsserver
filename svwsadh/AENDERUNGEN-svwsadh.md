@@ -101,12 +101,12 @@ Von außen zeigt `svwsadh.adh.schulen-bochum.nrw` (öffentlicher Sammeleintrag `
 
 | Datei | Änderung |
 |---|---|
-| `schulung.conf` | neuer Abschnitt Fernzugang: `VPN_ID=9001`, `VPN_IP=10.100.1.30`, `VPN_PORT=51820`, `VPN_ENDPOINT=svwsadh.adh.schulen-bochum.nrw`, `VPN_NETZ=10.250.250`, `VPN_ANZAHL=20` |
+| `schulung.conf` | neuer Abschnitt Fernzugang: `VPN_ID=9001`, `VPN_IP=10.100.1.40`, `VPN_PORT=51820`, `VPN_ENDPOINT=svwsadh.adh.schulen-bochum.nrw`, `VPN_NETZ=10.250.250`, `VPN_ANZAHL=20` |
 | `vpn.sh` (neu) | `einrichten`: lädt auf dem Host das Kernelmodul `wireguard` (+ `/etc/modules-load.d/svws-vpn.conf`), legt bei Bedarf den Container 9001 an (Debian, 256 MB, 2 GB, unprivilegiert, onboot, Vermerk `SVWS-Schulung VPN`; ID/IP werden wie bei den Teilnehmern auf Belegung geprüft), kopiert `vpn-ct.sh` hinein und holt die Client-Dateien nach `/root/schulung/vpn/` (700/600). `status`: wer ist/war verbunden. `neu <name>`: neuer Schlüssel für einen Zugang. `entfernen`: Container löschen (nur mit Vermerk). |
 | `vpn-ct.sh` (neu) | im Container: wireguard-tools + nftables, Schlüssel je Zugang (`admin`, `tln01`…`tln20`, bleiben bei erneutem Lauf erhalten), `wg0` 10.250.250.1/24, Clients: admin .2, tln n .(10+n). nftables: admin darf alles, Teilnehmer n nur Startseite (Port 80 auf 10.30.2.2/10.100.1.100) und den eigenen Container (8443/3306/8444/8445), Masquerade nach eth0 – im Schulnetz muss nichts geroutet werden. Client-Dateien mit Split-Tunnel (AllowedIPs nur Host-Adressen + 10.100.1.2–21). |
 | `admin/…` | Reiter Server, „Fernzugang (VPN)“: einrichten/aktualisieren, „Wer ist verbunden?“, Downloads: Admin-Zugang, Paket je Teilnehmer `Fernzugang_TlnNN.zip` (VPN-Datei, .con-Dateien, ANLEITUNG.txt), alle als ZIP. `/api/vpn?name=…` |
 | `../.gitignore` | `vpn/` (private Schlüssel) |
 
-Nur einmal im IServ/Router nötig: **UDP 51820 → 10.100.1.30:51820**. `alles-loeschen.sh` lässt den VPN-Container stehen.
+Nur einmal im IServ/Router nötig: **UDP 51820 → 10.100.1.40:51820**. `alles-loeschen.sh` lässt den VPN-Container stehen.
 
-Getestet am 02.12.2026 in Docker (debian:trixie, echtes WireGuard): zweimaliger Lauf ohne neue Schlüssel; tln01 erreicht Startseite :80 und eigenen Container 8443/3306, nicht Container 2 und nicht 8006; admin erreicht 80/8006/8450 und alle Container; Status-Ausgabe; Admin-Downloads (Paket, alle, ungültiger Name, fehlender Zugang). Auf svwsadh noch nicht ausgeführt; VPN_IP 10.100.1.30 noch von Klaus zu bestätigen.
+Getestet am 02.12.2026 in Docker (debian:trixie, echtes WireGuard): zweimaliger Lauf ohne neue Schlüssel; tln01 erreicht Startseite :80 und eigenen Container 8443/3306, nicht Container 2 und nicht 8006; admin erreicht 80/8006/8450 und alle Container; Status-Ausgabe; Admin-Downloads (Paket, alle, ungültiger Name, fehlender Zugang). Auf svwsadh noch nicht ausgeführt; VPN_IP 10.100.1.40 laut Klaus frei.
