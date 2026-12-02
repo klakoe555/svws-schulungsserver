@@ -7,7 +7,7 @@ Es gibt keine freie Befehlseingabe: nur die Aktionen aus AKTIONEN mit geprueften
 Alle Aenderungen laufen ueber die Schulungsskripte, damit die Loeschsperre (MARKER, GESCHUETZTE_IDS) greift.
 Nur Python-Standardbibliothek.
 """
-import json, os, re, secrets, ssl, subprocess, threading, time, glob, urllib.parse, urllib.request
+import datetime, json, os, re, secrets, ssl, subprocess, threading, time, glob, urllib.parse, urllib.request
 from concurrent.futures import ThreadPoolExecutor
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
@@ -288,9 +288,17 @@ In diesem Paket:
 5. SchILD3: die .con-Dateien in den Ordner "Connection-Files" Ihres
    SVWS-Arbeitsverzeichnisses kopieren, SchILD3 starten und die Verbindung waehlen.
 
-Nach der Schulung in WireGuard "Deaktivieren". Ohne aktiven Tunnel ist der
+{bis}Nach der Schulung in WireGuard "Deaktivieren". Ohne aktiven Tunnel ist der
 Schulungsserver nicht erreichbar.
 """
+
+
+def vpn_gueltig_bis():
+    try:
+        d = open(os.path.join(VPN_DIR, "gueltig_bis"), encoding="utf-8").read().strip()
+        return d if re.fullmatch(r"\d{4}-\d{2}-\d{2}", d) else None
+    except OSError:
+        return None
 
 
 def vpn_stand():
@@ -303,7 +311,7 @@ def vpn_stand():
     except OSError:
         pass
     namen = sorted(d[:-5] for d in os.listdir(VPN_DIR) if d.endswith(".conf")) if os.path.isdir(VPN_DIR) else []
-    return {"stand": stand, "zugaenge": namen, "id": c["vpn_id"], "ip": c["vpn_ip"], "port": c["vpn_port"],
+    return {"stand": stand, "zugaenge": namen, "gueltig_bis": vpn_gueltig_bis(), "id": c["vpn_id"], "ip": c["vpn_ip"], "port": c["vpn_port"],
             "endpoint": c["vpn_endpoint"], "anzahl": c["vpn_anzahl"]}
 
 
@@ -336,8 +344,10 @@ def vpn_paket(name):
             for d in sorted(os.listdir(ordner)):
                 if d.endswith(".con"):
                     z.write(os.path.join(ordner, d), d)
+        bis = vpn_gueltig_bis()
+        bis = f"Ihr Zugang gilt bis einschliesslich {bis[8:10]}.{bis[5:7]}.{bis[0:4]}.\n\n" if bis else ""
         z.writestr("ANLEITUNG.txt", VPN_ANLEITUNG.format(n=n, nn=f"{n:02d}", server=c["server_ip"], adresse=adresse,
-                                                          svws=svws).replace("\n", "\r\n"))
+                                                          svws=svws, bis=bis).replace("\n", "\r\n"))
     return puffer.getvalue()
 
 
@@ -540,6 +550,8 @@ AKTIONEN = {
     "client_loeschen": {"titel": "SchILD3-Client vom Server loeschen", "cmd": ["schild3-client.sh", "loeschen"], "param": "client", "bestaetigung": "ja"},
     "vpn_einrichten":  {"titel": "VPN einrichten/aktualisieren", "cmd": ["vpn.sh", "einrichten"], "bestaetigung": "ja"},
     "vpn_status":      {"titel": "VPN-Status", "cmd": ["vpn.sh", "status"]},
+    "vpn_gueltig":     {"titel": "Teilnehmer-Zugang gueltig bis", "cmd": ["vpn.sh", "gueltig"], "param": "datum"},
+    "vpn_neu_tln":     {"titel": "Neue VPN-Schluessel fuer alle Teilnehmer", "cmd": ["vpn.sh", "neu", "alle-tln"], "bestaetigung": "ja"},
     "pc_anwenden":     {"titel": "PC-Zuordnung anwenden", "cmd": ["pc-zuordnung.sh", "anwenden"]},
     "alles_loeschen":  {"titel": "Alles loeschen",     "cmd": ["alles-loeschen.sh"], "stdin": "LOESCHEN\n", "bestaetigung": "LOESCHEN"},
 }
@@ -575,7 +587,7 @@ class Auftraege:
             if self.laufend:
                 return None, f"Es laeuft schon ein Auftrag ({self.laufend['titel']}). Bitte warten."
             aid = time.strftime("%Y%m%d-%H%M%S") + "-" + secrets.token_hex(2)
-            eintrag = {"id": aid, "aktion": aktion, "titel": a["titel"] + (f" {param}" if param and a.get("param") in ("version", "client") else ""), "tn": tn, "benutzer": benutzer,
+            eintrag = {"id": aid, "aktion": aktion, "titel": a["titel"] + (f" {param}" if param and a.get("param") in ("version", "client", "datum") else ""), "tn": tn, "benutzer": benutzer,
                        "start": time.time(), "ende": None, "rc": None, "befehl": " ".join(args)}
             self.liste.append(eintrag)
             self.laufend = eintrag
@@ -898,6 +910,13 @@ class Handler(BaseHTTPRequestHandler):
                 param = str(body.get("param", ""))
                 if param not in [x.get("version") for x in client_stand()["versionen"]]:
                     return self.senden(400, {"fehler": "Diese SchILD3-Version ist nicht auf dem Server gespeichert."})
+            elif a.get("param") == "datum":
+                param = str(body.get("param", ""))
+                if param != "aus":
+                    try:
+                        datetime.date.fromisoformat(param)
+                    except ValueError:
+                        return self.senden(400, {"fehler": "Datum bitte als JJJJ-MM-TT angeben."})
             elif a.get("param") == "sicherung":
                 param = str(body.get("param", ""))
                 if param not in [x["datei"] for x in sicherungen(conf()["vorlage_id"])]:

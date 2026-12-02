@@ -21,6 +21,8 @@ const AKTIONS_TEXT = {
   vorlage_aktualisieren: "Ablauf: Version prüfen → alte Vorlage sichern → ALLE Teilnehmer-Container und die Vorlage löschen (Daten der Teilnehmer gehen verloren) → Vorlage mit SVWS {param} und den gewählten Modulen bauen → sqlite-Backups importieren → Teilnehmer neu anlegen. Dauer ca. 15 Minuten.",
   vorlage_wiederherstellen: "Ersetzt die Vorlage durch die Sicherung {param}. Geht nur, wenn keine Teilnehmer-Container existieren (vorher „Alles löschen“). Danach alle Teilnehmer anhaken → Anlegen.",
   sicherung_loeschen: "Die Sicherungsdatei {param} wird endgültig gelöscht.",
+  vpn_einrichten: "Richtet den VPN-Container ein bzw. aktualisiert Zugänge und Firewall. Bestehende Schlüssel bleiben gültig.",
+  vpn_neu_tln: "Alle Teilnehmer bekommen neue VPN-Schlüssel. Die bisher verschickten Teilnehmer-Dateien funktionieren danach nicht mehr – für den nächsten Kurs die neuen Pakete herunterladen und verschicken. Der Admin-Zugang bleibt.",
   alles_loeschen: "Löscht ALLE Teilnehmer-Container und die Vorlage (nur Container mit dem Schulungs-Vermerk).",
 };
 
@@ -218,7 +220,7 @@ function zeigeAuswahl() {
 function sperreKnoepfe() {
   const laeuft = !!(STATUS && STATUS.auftrag) || !!laufenderAuftrag;
   document.querySelectorAll("[data-sammel]").forEach((b) => (b.disabled = laeuft || auswahl.size === 0));
-  document.querySelectorAll("[data-aktion],[data-einzel],[data-param],[data-modul],[data-client],#pc-speichern").forEach((b) => (b.disabled = laeuft));
+  document.querySelectorAll("[data-aktion],[data-einzel],[data-param],[data-modul],[data-client],#pc-speichern,#vpn-bis-speichern,#vpn-bis-aus").forEach((b) => (b.disabled = laeuft));
 }
 
 function waehle(alle) {
@@ -239,6 +241,12 @@ document.querySelectorAll("[data-client]").forEach((b) => b.addEventListener("cl
   if (!/^\d{1,3}\.\d{1,3}\.\d{1,4}$/.test(v)) return meldung("Bitte eine SchILD3-Version im Format 1.2.3 eintragen (siehe github.com/SVWS-NRW/Schild-NRW-3/releases).", true);
   ausfuehren(b.dataset.client, [], v);
 }));
+$("#vpn-bis-speichern").addEventListener("click", () => {
+  const v = $("#vpn-bis").value;
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(v)) return meldung("Bitte ein Datum wählen.", true);
+  ausfuehren("vpn_gueltig", [], v);
+});
+$("#vpn-bis-aus").addEventListener("click", () => ausfuehren("vpn_gueltig", [], "aus"));
 document.querySelectorAll("[data-param]").forEach((b) => b.addEventListener("click", () => {
   const v = $("#version").value.trim();
   if (!/^\d{1,3}\.\d{1,3}\.\d{1,4}$/.test(v)) return meldung("Bitte eine Version im Format 1.2.3 eintragen.", true);
@@ -250,6 +258,12 @@ function zeichneVpn() {
   if (!v) return;
   $("#vpn-info").textContent = `Container ${v.id} (${v.ip}), öffentlich ${v.endpoint}:${v.port}/udp. Im IServ/Router der Schule nötig: UDP ${v.port} → ${v.ip}:${v.port}.`;
   $("#vpn-stand").textContent = v.stand ? `Zugänge erzeugt: ${v.stand} (${v.zugaenge.length} Dateien).` : "Noch nicht eingerichtet.";
+  const heute = new Date().toLocaleDateString("sv-SE"), bis = v.gueltig_bis;
+  const de = (d) => d.split("-").reverse().join(".");
+  const g = $("#vpn-gueltig-stand");
+  g.textContent = !bis ? "Teilnehmer-Zugänge: ohne Ablaufdatum." : bis < heute ? `Teilnehmer-Zugänge ABGELAUFEN (gültig bis ${de(bis)}). Admin-Zugang funktioniert weiter.` : `Teilnehmer-Zugänge gültig bis einschließlich ${de(bis)}, danach gesperrt. Admin-Zugang ohne Ablauf.`;
+  g.classList.toggle("fehler", !!bis && bis < heute);
+  if (document.activeElement !== $("#vpn-bis")) $("#vpn-bis").value = bis || "";
   const z = $("#vpn-links"); z.replaceChildren();
   if (!v.zugaenge.length) return;
   z.append(el("a", { href: "/api/vpn?name=admin", text: "Admin-Zugang", class: "knopf-link" }),

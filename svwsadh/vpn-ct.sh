@@ -8,7 +8,7 @@
 # Alle Verbindungen gehen mit der Adresse dieses Containers ins Schulnetz (NAT), dort muss nichts geroutet werden.
 #
 # Aufruf: bash vpn-ct.sh <Parameterdatei>
-#   Parameterdatei (Shell-Variablen): VPN_NETZ VPN_PORT VPN_ENDPOINT VPN_ANZAHL VPN_ERLAUBT_IPS
+#   Parameterdatei (Shell-Variablen): VPN_NETZ VPN_PORT VPN_ENDPOINT VPN_ANZAHL VPN_ERLAUBT_IPS VPN_GUELTIG_BIS (JJJJ-MM-TT, leer = unbegrenzt)
 #                                    STARTSEITE_IPS TN_ZIELE (Zeilen "n adresse port,port,...")
 set -euo pipefail
 # shellcheck disable=SC1090
@@ -84,6 +84,11 @@ sysctl -q -w net.ipv4.ip_forward=1 2>/dev/null || [ "$(cat /proc/sys/net/ipv4/ip
   echo "  }"
   echo "  chain forward {"
   echo "    type filter hook forward priority 0; policy drop;"
+  if [ -n "${VPN_GUELTIG_BIS:-}" ]; then
+    # Zugang der Teilnehmer endet nach dem Tag VPN_GUELTIG_BIS (Ortszeit des Containers); greift auch fuer
+    # schon bestehende Verbindungen. Der Admin-Zugang (.2) ist nicht betroffen.
+    echo "    iifname \"wg0\" ip saddr $VPN_NETZ.11-$VPN_NETZ.30 meta time >= \"$(date -d "$VPN_GUELTIG_BIS + 1 day" +%Y-%m-%d) 00:00:00\" drop"
+  fi
   echo "    ct state established,related accept"
   echo "    iifname \"wg0\" ip saddr $VPN_NETZ.2 accept"
   echo "    iifname \"wg0\" ip saddr $VPN_NETZ.0/24 ip daddr { ${STARTSEITE_IPS// /, } } tcp dport 80 accept"

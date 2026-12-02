@@ -110,3 +110,13 @@ Von außen zeigt `svwsadh.adh.schulen-bochum.nrw` (öffentlicher Sammeleintrag `
 Nur einmal im IServ/Router nötig: **UDP 51820 → 10.100.1.40:51820**. `alles-loeschen.sh` lässt den VPN-Container stehen.
 
 Getestet am 02.12.2026 in Docker (debian:trixie, echtes WireGuard): zweimaliger Lauf ohne neue Schlüssel; tln01 erreicht Startseite :80 und eigenen Container 8443/3306, nicht Container 2 und nicht 8006; admin erreicht 80/8006/8450 und alle Container; Status-Ausgabe; Admin-Downloads (Paket, alle, ungültiger Name, fehlender Zugang). Auf svwsadh noch nicht ausgeführt; VPN_IP 10.100.1.40 laut Klaus frei.
+
+## 02.12.2026: Ablaufdatum für die Teilnehmer-Zugänge (VPN)
+
+| Datei | Änderung |
+|---|---|
+| `vpn.sh` | `gueltig JJJJ-MM-TT` / `gueltig aus` speichert das Datum in `vpn/gueltig_bis` und richtet die Firewall neu ein; `neu alle-tln` erzeugt neue Schlüssel für alle Teilnehmer (alte Dateien ungültig); `status` zeigt „gültig bis“ bzw. „ABGELAUFEN“ |
+| `vpn-ct.sh` | neue Parameter `VPN_GUELTIG_BIS`: nftables-Regel ganz oben in `forward` sperrt 10.250.250.11–30 ab dem Folgetag 00:00 (`meta time`), auch bestehende Verbindungen; admin (.2) nie |
+| `admin/…` | Karte „Fernzugang (VPN)“: Datumsfeld „Teilnehmer-Zugang gültig bis“ + Speichern / Ohne Ablauf, „Neue Schlüssel für alle Teilnehmer“ (mit Bestätigung), Anzeige gültig/abgelaufen; ANLEITUNG.txt im Paket nennt das Datum |
+
+Getestet am 02.12.2026 in Docker mit echtem WireGuard: Datum gestern → tln01 gesperrt (Container und Startseite), admin erreicht weiter 8006; Datum heute → tln01 erreicht alles Erlaubte; ohne Datum → keine Sperrregel. Admin-Oberfläche im Testmodus: Anzeige, ungültiges Datum → 400, „Neue Schlüssel“ ohne Bestätigung → 400.

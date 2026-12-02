@@ -11,7 +11,9 @@
 # Aufruf:
 #   ./vpn.sh einrichten        Container anlegen (falls noetig) und WireGuard einrichten/aktualisieren
 #   ./vpn.sh status            Zugaenge und letzte Verbindung anzeigen
-#   ./vpn.sh neu <name ...>    neuen Schluessel fuer Zugaenge (z. B. tln07 admin) - alte Datei wird ungueltig
+#   ./vpn.sh neu <name ...>    neuen Schluessel fuer Zugaenge (z. B. tln07 admin, alle-tln) - alte Datei wird ungueltig
+#   ./vpn.sh gueltig JJJJ-MM-TT  Teilnehmer-Zugaenge gelten bis einschliesslich diesem Tag (admin immer)
+#   ./vpn.sh gueltig aus       Teilnehmer-Zugaenge ohne Ablauf
 #   ./vpn.sh entfernen         VPN-Container loeschen (nur mit Vermerk $MARKER)
 source "$(dirname "$0")/lib.sh"
 
@@ -22,6 +24,9 @@ VPN_NETZ=${VPN_NETZ:-10.250.250}
 VPN_ANZAHL=${VPN_ANZAHL:-$ANZAHL}
 VPN_ENDPOINT=${VPN_ENDPOINT:-$SERVER_DNS}
 VPN_DIR="$SKRIPT_DIR/vpn"
+# Ablaufdatum der Teilnehmer-Zugaenge (Admin-Oberflaeche oder ./vpn.sh gueltig): vpn/gueltig_bis
+VPN_GUELTIG_BIS=""
+[ -s "$VPN_DIR/gueltig_bis" ] && VPN_GUELTIG_BIS=$(tr -d ' \r\n' < "$VPN_DIR/gueltig_bis")
 AKTION=${1:-status}; shift || true
 
 [ -n "$VPN_ID" ] && [ -n "$VPN_IP" ] || fehler "VPN_ID und VPN_IP fehlen in schulung.conf (Abschnitt Fernzugang)."
@@ -89,6 +94,7 @@ einrichten() {
   {
     printf 'VPN_NETZ=%q\nVPN_PORT=%q\nVPN_ENDPOINT=%q\nVPN_ANZAHL=%q\n' "$VPN_NETZ" "$VPN_PORT" "$VPN_ENDPOINT" "$VPN_ANZAHL"
     printf 'VPN_ERLAUBT_IPS=%q\nSTARTSEITE_IPS=%q\nTN_ZIELE=%q\n' "$VPN_ERLAUBT_IPS" "$STARTSEITE_IPS" "$TN_ZIELE"
+    printf 'VPN_GUELTIG_BIS=%q\n' "$VPN_GUELTIG_BIS"
   } > "$tmp/vpn.env"
   pct push "$VPN_ID" "$SKRIPT_DIR/vpn-ct.sh" /root/vpn-ct.sh
   pct push "$VPN_ID" "$tmp/vpn.env" /root/vpn.env
@@ -96,6 +102,11 @@ einrichten() {
   log "Richte WireGuard im Container ein ..."
   gast "$VPN_ID" "bash /root/vpn-ct.sh /root/vpn.env"
   dateien_holen
+  if [ -n "$VPN_GUELTIG_BIS" ]; then
+    log "Teilnehmer-Zugaenge gelten bis einschliesslich $(date -d "$VPN_GUELTIG_BIS" +%d.%m.%Y) (Admin-Zugang unbegrenzt)."
+  else
+    log "Teilnehmer-Zugaenge ohne Ablaufdatum."
+  fi
   log "Fertig. Im IServ/Router der Schule muss eingetragen sein:  UDP $VPN_PORT  ->  $VPN_IP:$VPN_PORT"
   log "Teilnehmer verbinden sich mit $VPN_ENDPOINT:$VPN_PORT (Dateien: $VPN_DIR, Admin-Oberflaeche Reiter Server)."
 }
@@ -120,6 +131,9 @@ case "$AKTION" in
   status)
     vpn_ct_ok || { log "Kein VPN-Container ($VPN_ID) vorhanden. Einrichten mit: ./vpn.sh einrichten"; exit 0; }
     log "VPN-Container $VPN_ID ($VPN_IP): $(pct status "$VPN_ID" | awk '{print $2}'), oeffentlich $VPN_ENDPOINT:$VPN_PORT/udp"
+    if [ -z "$VPN_GUELTIG_BIS" ]; then log "Teilnehmer-Zugaenge: ohne Ablaufdatum"
+    elif [[ "$(date +%F)" > "$VPN_GUELTIG_BIS" ]]; then log "Teilnehmer-Zugaenge: ABGELAUFEN seit $(date -d "$VPN_GUELTIG_BIS + 1 day" +%d.%m.%Y)"
+    else log "Teilnehmer-Zugaenge: gueltig bis einschliesslich $(date -d "$VPN_GUELTIG_BIS" +%d.%m.%Y)"; fi
     gast "$VPN_ID" '
       declare -A NAME
       for f in /etc/wireguard/peers/*.key; do NAME[$(wg pubkey < "$f")]=$(basename "$f" .key); done
@@ -135,11 +149,27 @@ case "$AKTION" in
     vpn_ct_ok || fehler "Kein VPN-Container vorhanden."
     [ $# -gt 0 ] || fehler "Welche Zugaenge? z. B.: ./vpn.sh neu tln07"
     for name in "$@"; do
-      [[ "$name" =~ ^(admin|tln[0-9]{2})$ ]] || fehler "Unbekannter Zugang: $name (admin, tln01 ...)"
+      if [ "$name" = "alle-tln" ]; then
+        gast "$VPN_ID" "rm -f /etc/wireguard/peers/tln*.key"
+        log "Alle Teilnehmer-Zugaenge bekommen neue Schluessel - die alten Dateien funktionieren nicht mehr."
+        continue
+      fi
+      [[ "$name" =~ ^(admin|tln[0-9]{2})$ ]] || fehler "Unbekannter Zugang: $name (admin, tln01 ..., alle-tln)"
       gast "$VPN_ID" "rm -f /etc/wireguard/peers/$name.key"
       log "Zugang $name bekommt einen neuen Schluessel - die alte Datei funktioniert nicht mehr."
     done
     einrichten
+    ;;
+  gueltig)
+    d=${1:-}
+    mkdir -p "$VPN_DIR"; chmod 700 "$VPN_DIR"
+    if [ "$d" = "aus" ]; then
+      rm -f "$VPN_DIR/gueltig_bis"; VPN_GUELTIG_BIS=""
+    else
+      [[ "$d" =~ ^[0-9]{4}-[0-9]{2}-[0-9]{2}$ ]] && date -d "$d" >/dev/null 2>&1 || fehler "Datum bitte als JJJJ-MM-TT angeben (oder: aus)."
+      echo "$d" > "$VPN_DIR/gueltig_bis"; VPN_GUELTIG_BIS=$d
+    fi
+    if vpn_ct_ok; then einrichten; else log "Gespeichert. Wirkt beim naechsten ./vpn.sh einrichten."; fi
     ;;
   entfernen)
     vpn_ct_ok || { log "Kein VPN-Container ($VPN_ID) mit Vermerk $MARKER vorhanden."; exit 0; }
@@ -149,6 +179,6 @@ case "$AKTION" in
     log "VPN-Container $VPN_ID geloescht. Die Weiterleitung im IServ kann entfernt werden."
     ;;
   *)
-    fehler "Aufruf: $0 einrichten | status | neu <name ...> | entfernen"
+    fehler "Aufruf: $0 einrichten | status | neu <name ...|alle-tln> | gueltig JJJJ-MM-TT|aus | entfernen"
     ;;
 esac
