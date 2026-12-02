@@ -50,6 +50,8 @@ ziele() {
   STARTSEITE_IPS="$SERVER_IP"
   for ip in ${SERVER_WEITERE_IPS//,/ }; do STARTSEITE_IPS+=" $ip"; done
   for ip in $STARTSEITE_IPS $(for n in $(seq 1 "$VPN_ANZAHL"); do tn_adresse "$n"; done); do
+    # die Endpoint-Adresse selbst darf nicht in den Tunnel (sonst laeuft WireGuard in sich selbst, z. B. im Heimnetz-Test)
+    [ "$ip" = "$VPN_ENDPOINT" ] && continue
     [[ " $erlaubt " == *" $ip/32 "* ]] || erlaubt+=" $ip/32"
   done
   VPN_ERLAUBT_IPS=$(echo $erlaubt | sed 's/ /, /g')

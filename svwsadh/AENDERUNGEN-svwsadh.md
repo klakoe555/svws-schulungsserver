@@ -120,3 +120,9 @@ Getestet am 02.12.2026 in Docker (debian:trixie, echtes WireGuard): zweimaliger 
 | `admin/…` | Karte „Fernzugang (VPN)“: Auswahl + „Neuer Schlüssel“ für einzelne Teilnehmer (vpn.sh neu tlnNN, mit Bestätigung, z. B. bei weitergegebener Datei); Datumsfeld „Teilnehmer-Zugang gültig bis“ + Speichern / Ohne Ablauf, „Neue Schlüssel für alle Teilnehmer“ (mit Bestätigung), Anzeige gültig/abgelaufen; ANLEITUNG.txt im Paket nennt das Datum |
 
 Getestet am 02.12.2026 in Docker mit echtem WireGuard: Datum gestern → tln01 gesperrt (Container und Startseite), admin erreicht weiter 8006; Datum heute → tln01 erreicht alles Erlaubte; ohne Datum → keine Sperrregel. Admin-Oberfläche im Testmodus: Anzeige, ungültiges Datum → 400, „Neue Schlüssel“ ohne Bestätigung → 400.
+
+## 02.12.2026: Laptop-Test auf pve 192.168.178.12
+
+Schulnetz nachgebaut: Bridge `vmbr2` 10.100.1.100/24 mit NAT über vmbr0 und Weiterleitung UDP 51820 → 10.100.1.40 (Block „SVWS-Schulungsnetz-Nachbau“ in /etc/network/interfaces). svwsadh-Fassung mit angepasster schulung.conf (BRIDGE/UPLINK vmbr2, GATEWAY 10.100.1.100, SERVER_IP 10.100.1.100, VPN_ENDPOINT 192.168.178.12). 15 Teilnehmer 10.100.1.2–16, Vorlage .20, VPN .40.
+Gefunden und behoben in `vpn.sh`: Liegt die Endpoint-Adresse unter den erlaubten Zielen (hier 192.168.178.12 in SERVER_WEITERE_IPS), lief WireGuard in den eigenen Tunnel – die Endpoint-Adresse wird jetzt aus AllowedIPs weggelassen.
+VPN-Test vom Laptop (Docker mit WireGuard): tln01 erreicht Startseite, eigenen SVWS (200) und MariaDB, nicht Container 2, 8006 und 8450; admin erreicht alles.
