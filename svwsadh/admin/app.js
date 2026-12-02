@@ -84,6 +84,9 @@ async function start() {
   try { ICH = await api("/api/ich"); } catch (e) { return zeigeLogin(); }
   $("#login").hidden = true; $("#app").hidden = false; $("#kopf-rechts").hidden = false;
   $("#benutzer").textContent = ICH.benutzer;
+  const b = ICH.build || {};
+  $("#build").textContent = b.nr ? `Build ${b.nr}` : "Build ?";
+  $("#build").title = b.nr ? `Stand ${b.sha || "?"} vom ${(b.datum || "?").split("-").reverse().join(".")}, Variante ${b.variante || "?"}, installiert ${b.installiert || "?"}` : "Keine Datei BUILD (Skripte nicht mit install.sh installiert)";
   await ladeStatus();
   await ladePc();
   await ladeTermine();

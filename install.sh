@@ -82,7 +82,17 @@ if [ -n "$HIER" ] && [ -f "$HIER/$VARIANTE/lib.sh" ] && [ -f "$HIER/install.sh" 
 else
   TMP=$(mktemp -d /tmp/svws-schulung-XXXXXX)
   trap 'rm -rf "$TMP"' EXIT
-  URL="https://codeload.github.com/$REPO/tar.gz/refs/heads/$ZWEIG"
+  # Buildnummer = Anzahl der Commits auf dem Zweig; genau diesen Stand laden
+  API="https://api.github.com/repos/$REPO/commits"
+  BUILD_SHA=$(curl -fsS --retry 2 -H "Accept: application/vnd.github.sha" "$API/$ZWEIG" 2>/dev/null | head -c 40 || true)
+  if [[ "$BUILD_SHA" =~ ^[0-9a-f]{40}$ ]]; then
+    BUILD_NR=$(curl -fsSI --retry 2 "$API?sha=$BUILD_SHA&per_page=1" 2>/dev/null | tr -d '\r' | sed -n 's/^[Ll]ink:.*[?&]page=\([0-9]*\)>; rel="last".*/\1/p')
+    BUILD_DATUM=$(curl -fsS --retry 2 "$API/$BUILD_SHA" 2>/dev/null | sed -n 's/.*"date": *"\([0-9-]*\)T.*/\1/p' | head -1)
+    URL="https://codeload.github.com/$REPO/tar.gz/$BUILD_SHA"
+  else
+    BUILD_SHA=""
+    URL="https://codeload.github.com/$REPO/tar.gz/refs/heads/$ZWEIG"
+  fi
   log "Lade $URL ..."
   curl -fsSL --retry 3 "$URL" | tar -xz -C "$TMP" || fehler "Download von GitHub fehlgeschlagen (Internet/Proxy pruefen)."
   QUELLE=$(find "$TMP" -mindepth 1 -maxdepth 1 -type d | head -1)
@@ -114,7 +124,11 @@ install -m 755 "$QUELLE/install.sh" "$ZIEL/install.sh"
 [ -f "$ZIEL/pc-zuordnung.conf" ] || install -m 644 "$SRC/pc-zuordnung.conf" "$ZIEL/pc-zuordnung.conf"
 # Windows-Zeilenenden entfernen, falls die Dateien ueber einen PC kamen
 sed -i 's/\r$//' "$ZIEL"/*.sh "$ZIEL"/admin/*.sh "$ZIEL"/admin/*.py "$ZIEL/pc-zuordnung.conf"
-log "Skripte nach $ZIEL kopiert."
+if [ -z "${BUILD_SHA:-}" ] && command -v git >/dev/null && git -C "$QUELLE" rev-parse HEAD >/dev/null 2>&1; then
+  BUILD_SHA=$(git -C "$QUELLE" rev-parse HEAD); BUILD_NR=$(git -C "$QUELLE" rev-list --count HEAD); BUILD_DATUM=$(git -C "$QUELLE" log -1 --format=%cs)
+fi
+printf 'nr=%s\nsha=%s\ndatum=%s\nvariante=%s\ninstalliert=%s\n' "${BUILD_NR:-?}" "${BUILD_SHA:0:7}" "${BUILD_DATUM:-}" "$VARIANTE" "$(date '+%Y-%m-%d %H:%M')" > "$ZIEL/BUILD"
+log "Skripte nach $ZIEL kopiert (Build ${BUILD_NR:-?}${BUILD_SHA:+, ${BUILD_SHA:0:7}})."
 
 if [ "$BACKUPS" = 1 ]; then
   n=0

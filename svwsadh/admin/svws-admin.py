@@ -351,6 +351,19 @@ def vpn_paket(name):
     return puffer.getvalue()
 
 
+def build_info():
+    """Inhalt von BUILD (schreibt install.sh): nr, sha, datum, variante, installiert."""
+    info = {}
+    try:
+        for zeile in open(os.path.join(SKRIPT_DIR, "BUILD"), encoding="utf-8"):
+            k, _, w = zeile.strip().partition("=")
+            if k:
+                info[k] = w
+    except OSError:
+        pass
+    return info
+
+
 def vd_zip(tn):
     """ZIP aller Verbindungsdateien (tn=None) oder nur eines Teilnehmers, im Speicher gebaut."""
     import io, zipfile
@@ -731,7 +744,7 @@ class Handler(BaseHTTPRequestHandler):
         if pfad.path == "/api/ich":
             if not s:
                 return self.senden(401, {"fehler": "nicht angemeldet"})
-            return self.senden(200, {"benutzer": s["benutzer"], "csrf": s["csrf"],
+            return self.senden(200, {"benutzer": s["benutzer"], "csrf": s["csrf"], "build": build_info(),
                                      "aktionen": {k: {"titel": v["titel"], "tn": v.get("tn", False),
                                                       "bestaetigung": v.get("bestaetigung"), "param": v.get("param")} for k, v in AKTIONEN.items()}})
         if not s:
