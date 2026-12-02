@@ -127,3 +127,12 @@ Getestet am 02.12.2026 in Docker mit echtem WireGuard: Datum gestern → tln01 g
 Schulnetz nachgebaut: Bridge `vmbr2` 10.100.1.100/24 mit NAT über vmbr0 und Weiterleitung UDP 51820 → 10.100.1.40 (Block „SVWS-Schulungsnetz-Nachbau“ in /etc/network/interfaces). svwsadh-Fassung mit angepasster schulung.conf (BRIDGE/UPLINK vmbr2, GATEWAY 10.100.1.100, SERVER_IP 10.100.1.100, VPN_ENDPOINT 192.168.178.12). 15 Teilnehmer 10.100.1.2–16, Vorlage .20, VPN .40.
 Gefunden und behoben in `vpn.sh`: Liegt die Endpoint-Adresse unter den erlaubten Zielen (hier 192.168.178.12 in SERVER_WEITERE_IPS), lief WireGuard in den eigenen Tunnel – die Endpoint-Adresse wird jetzt aus AllowedIPs weggelassen.
 VPN-Test vom Laptop (Docker mit WireGuard): tln01 erreicht Startseite, eigenen SVWS (200) und MariaDB, nicht Container 2, 8006 und 8450; admin erreicht alles.
+
+## 02.12.2026: Modul SVWS-Laufbahnplanung
+
+| Datei | Änderung |
+|---|---|
+| `laufbahnplanung.sh` (neu) | `pruefen|installieren [Version]` (Standard SVWS_VERSION), `entfernen`, `stand`. Lädt `SVWS-Laufbahnplanung-<V>.zip` aus dem SVWS-Server-Release, prüft index.html/assets, legt sie nach `/var/www/schild3/laufbahnplanung/` (+ version.json). Reine Browser-App (öffnet die .lp-Datei lokal), daher einmal auf dem Host statt in jedem Container: `http://<SERVER_IP>/laufbahnplanung/`, über VPN wie die Startseite erreichbar. |
+| `admin/…` | Reiter Server, Abschnitt „SVWS-Laufbahnplanung“: Version, prüfen, installieren, entfernen, Anzeige mit Link |
+
+Getestet am 02.12.2026 auf dem Laptop-pve: 9.9.9 → „gibt es nicht“, 1.5.2 installiert, Seite lädt im Browser (Edge headless: Startbildschirm „Laufbahnplanung Oberstufe“, v1.5.2).

@@ -215,7 +215,7 @@ def status_gesamt():
         pass
     return {"teilnehmer": zeilen, "vorlage": v, "host": host, "server_ip": c["server_ip"],
             "anzahl": c["anzahl"], "geschuetzt": c["geschuetzt"], "netz_vorhanden": c["netz_vorhanden"], "netz_modus": c["netz_modus"],
-            "auftrag": AUFTRAEGE.laufend_id(), "verbindungsdateien": vd_stand(), "schild3_client": client_stand(), "vpn": vpn_stand(),
+            "auftrag": AUFTRAEGE.laufend_id(), "verbindungsdateien": vd_stand(), "schild3_client": client_stand(), "vpn": vpn_stand(), "laufbahnplanung": lbp_stand(),
             "svws_version": c["svws_version"],
             "module": {"konferenz_version": c["konferenz_version"], "wenom": c["wenom"]},
             "sicherungen": sicherungen(c["vorlage_id"]), "zeit": time.strftime("%H:%M:%S")}
@@ -291,6 +291,14 @@ In diesem Paket:
 {bis}Nach der Schulung in WireGuard "Deaktivieren". Ohne aktiven Tunnel ist der
 Schulungsserver nicht erreichbar.
 """
+
+
+def lbp_stand():
+    """SVWS-Laufbahnplanung (laufbahnplanung.sh): einmal auf dem Host unter WEBROOT/laufbahnplanung."""
+    try:
+        return json.load(open(os.path.join(WEBROOT, "laufbahnplanung", "version.json"), encoding="utf-8"))
+    except (OSError, ValueError):
+        return None
 
 
 def vpn_gueltig_bis():
@@ -561,6 +569,9 @@ AKTIONEN = {
     "client_laden":    {"titel": "SchILD3-Client auf den Server laden", "cmd": ["schild3-client.sh", "laden"], "param": "version"},
     "client_waehlen":  {"titel": "SchILD3-Client zur Installation auswaehlen", "cmd": ["schild3-client.sh", "waehlen"], "param": "client"},
     "client_loeschen": {"titel": "SchILD3-Client vom Server loeschen", "cmd": ["schild3-client.sh", "loeschen"], "param": "client", "bestaetigung": "ja"},
+    "lbp_pruefen":     {"titel": "SVWS-Laufbahnplanung pruefen", "cmd": ["laufbahnplanung.sh", "pruefen"], "param": "version"},
+    "lbp_installieren": {"titel": "SVWS-Laufbahnplanung installieren", "cmd": ["laufbahnplanung.sh", "installieren"], "param": "version"},
+    "lbp_entfernen":   {"titel": "SVWS-Laufbahnplanung entfernen", "cmd": ["laufbahnplanung.sh", "entfernen"], "bestaetigung": "ja"},
     "vpn_einrichten":  {"titel": "VPN einrichten/aktualisieren", "cmd": ["vpn.sh", "einrichten"], "bestaetigung": "ja"},
     "vpn_status":      {"titel": "VPN-Status", "cmd": ["vpn.sh", "status"]},
     "vpn_gueltig":     {"titel": "Teilnehmer-Zugang gueltig bis", "cmd": ["vpn.sh", "gueltig"], "param": "datum"},

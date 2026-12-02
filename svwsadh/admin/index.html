@@ -139,6 +139,15 @@
       <a id="vd-link" class="knopf-link" href="/api/download" hidden>Alle als ZIP herunterladen</a>
     </div>
     <p class="hinweis" id="vd-stand"></p>
+    <h3>SVWS-Laufbahnplanung</h3>
+    <p class="hinweis">Web-App zur Laufbahnplanung in der Oberstufe aus dem <a href="https://github.com/SVWS-NRW/SVWS-Server/releases" target="_blank" rel="noopener">SVWS-Server-Release</a>. Sie läuft komplett im Browser (die .lp-Datei eines Schülers wird dort geöffnet) und wird deshalb nur einmal auf dem Server installiert – für alle Teilnehmer, auch über das VPN. Ohne Eingabe wird die Version des SVWS-Servers genommen.</p>
+    <div class="knoepfe">
+      <input id="lbp-version" size="10" aria-label="Version der SVWS-Laufbahnplanung" inputmode="decimal">
+      <button data-lbp="lbp_pruefen">Version prüfen</button>
+      <button data-lbp="lbp_installieren">Installieren</button>
+      <button data-aktion="lbp_entfernen">Entfernen</button>
+    </div>
+    <p class="hinweis" id="lbp-stand"></p>
     <h3>SchILD3-Client für die Teilnehmer-PCs</h3>
     <p class="hinweis">„Auf den Server laden“ holt die ZIP-Ausgabe der eingetragenen Version von <a href="https://github.com/SVWS-NRW/Schild-NRW-3/releases" target="_blank" rel="noopener">github.com/SVWS-NRW/Schild-NRW-3/releases</a> und speichert sie auf dem Server. Gespeicherte Versionen bleiben erhalten; eine davon ist zur Installation ausgewählt. Verteilt wird danach vom Lehrer-PC mit „SchILD3-Client verteilen.cmd“: Es kopiert die ausgewählte Version in den gemeinsamen SchILD3-Ordner der Teilnehmer-PCs (G:\SchILD-Schulung\SchILD-NRW3, alter Stand wird daneben gesichert). SchILD3 muss dafür auf allen PCs geschlossen sein.</p>
     <div class="knoepfe">

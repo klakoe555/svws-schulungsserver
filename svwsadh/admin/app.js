@@ -21,6 +21,8 @@ const AKTIONS_TEXT = {
   vorlage_aktualisieren: "Ablauf: Version prüfen → alte Vorlage sichern → ALLE Teilnehmer-Container und die Vorlage löschen (Daten der Teilnehmer gehen verloren) → Vorlage mit SVWS {param} und den gewählten Modulen bauen → sqlite-Backups importieren → Teilnehmer neu anlegen. Dauer ca. 15 Minuten.",
   vorlage_wiederherstellen: "Ersetzt die Vorlage durch die Sicherung {param}. Geht nur, wenn keine Teilnehmer-Container existieren (vorher „Alles löschen“). Danach alle Teilnehmer anhaken → Anlegen.",
   sicherung_loeschen: "Die Sicherungsdatei {param} wird endgültig gelöscht.",
+  lbp_installieren: "Lädt SVWS-Laufbahnplanung-{param}.zip von GitHub (SVWS-Server-Release) und legt sie einmal auf dem Server ab. Eine vorher installierte Version wird ersetzt.",
+  lbp_entfernen: "Die SVWS-Laufbahnplanung wird vom Server entfernt.",
   vpn_einrichten: "Richtet den VPN-Container ein bzw. aktualisiert Zugänge und Firewall. Bestehende Schlüssel bleiben gültig.",
   vpn_neu: "{param} bekommt einen neuen VPN-Schlüssel. Die bisherige Datei funktioniert sofort nicht mehr (z. B. bei Weitergabe). Danach das neue Paket herunterladen und dem Teilnehmer schicken.",
   vpn_neu_tln: "Alle Teilnehmer bekommen neue VPN-Schlüssel. Die bisher verschickten Teilnehmer-Dateien funktionieren danach nicht mehr – für den nächsten Kurs die neuen Pakete herunterladen und verschicken. Der Admin-Zugang bleibt.",
@@ -132,6 +134,7 @@ async function ladeStatus() {
   $("#vd-stand").textContent = STATUS.verbindungsdateien ? `Zuletzt erstellt: ${STATUS.verbindungsdateien}. Einzeln je Teilnehmer: Link „.con“ in der Tabelle.` : "Noch nicht erstellt.";
   zeichneClient();
   zeichneVpn();
+  zeichneLbp();
   sperreKnoepfe();
 }
 
@@ -224,7 +227,7 @@ function zeigeAuswahl() {
 function sperreKnoepfe() {
   const laeuft = !!(STATUS && STATUS.auftrag) || !!laufenderAuftrag;
   document.querySelectorAll("[data-sammel]").forEach((b) => (b.disabled = laeuft || auswahl.size === 0));
-  document.querySelectorAll("[data-aktion],[data-einzel],[data-param],[data-modul],[data-client],#pc-speichern,#vpn-bis-speichern,#vpn-bis-aus,#vpn-neu").forEach((b) => (b.disabled = laeuft));
+  document.querySelectorAll("[data-aktion],[data-einzel],[data-param],[data-modul],[data-client],[data-lbp],#pc-speichern,#vpn-bis-speichern,#vpn-bis-aus,#vpn-neu").forEach((b) => (b.disabled = laeuft));
 }
 
 function waehle(alle) {
@@ -286,6 +289,19 @@ function zeichneVpn() {
     t.append(el("a", { href: `/api/vpn?name=${name}`, text: name.replace("tln", "Tln "), class: "klein-link", title: "VPN-Datei, Verbindungsdateien und Anleitung für diesen Teilnehmer" }));
   z.append(t);
 }
+function zeichneLbp() {
+  const l = STATUS.laufbahnplanung, z = $("#lbp-stand");
+  z.replaceChildren();
+  if (!l) { z.textContent = "Nicht installiert."; return; }
+  const url = `http://${location.hostname}/laufbahnplanung/`;
+  z.append(`Installiert: Version ${l.version} (${l.stand}) – für alle Teilnehmer unter `, el("a", { href: url, text: url, target: "_blank", rel: "noopener" }));
+  if (!$("#lbp-version").value) $("#lbp-version").placeholder = `z. B. ${l.version}`;
+}
+document.querySelectorAll("[data-lbp]").forEach((b) => b.addEventListener("click", () => {
+  const v = $("#lbp-version").value.trim() || (STATUS && STATUS.svws_version) || "";
+  if (!/^\d{1,3}\.\d{1,3}\.\d{1,4}$/.test(v)) return meldung("Bitte eine Version im Format 1.2.3 eintragen (wie beim SVWS-Server).", true);
+  ausfuehren(b.dataset.lbp, [], v);
+}));
 function zeichneClient() {
   const sc = STATUS.schild3_client || { versionen: [], ausgewaehlt: null };
   const tb = $("#client-versionen tbody"); tb.replaceChildren();
@@ -624,7 +640,7 @@ async function ausfuehren(aktion, tn, param) {
   const wer = a.tn ? (tn.length === STATUS.anzahl ? "alle Teilnehmer" : "Teilnehmer " + tn.join(", ")) : "";
   let bestaetigung;
   if (a.bestaetigung) {
-    const titel = `${a.titel}${wer ? ": " + wer : ""}${param && a.param === "version" ? " auf SVWS " + param : ""}${param && (a.param === "client" || a.param === "zugang") ? " " + param : ""}?`;
+    const titel = `${a.titel}${wer ? ": " + wer : ""}${param && a.param === "version" && !aktion.startsWith("lbp_") ? " auf SVWS " + param : ""}${param && (a.param === "client" || a.param === "zugang" || aktion.startsWith("lbp_")) ? " " + param : ""}?`;
     bestaetigung = await frage(titel, (AKTIONS_TEXT[aktion] || "").replace("{param}", param || ""), a.bestaetigung !== "ja" ? a.bestaetigung : null);
     if (!bestaetigung) return;
   }
