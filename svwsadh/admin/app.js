@@ -22,6 +22,7 @@ const AKTIONS_TEXT = {
   vorlage_wiederherstellen: "Ersetzt die Vorlage durch die Sicherung {param}. Geht nur, wenn keine Teilnehmer-Container existieren (vorher „Alles löschen“). Danach alle Teilnehmer anhaken → Anlegen.",
   sicherung_loeschen: "Die Sicherungsdatei {param} wird endgültig gelöscht.",
   vpn_einrichten: "Richtet den VPN-Container ein bzw. aktualisiert Zugänge und Firewall. Bestehende Schlüssel bleiben gültig.",
+  vpn_neu: "{param} bekommt einen neuen VPN-Schlüssel. Die bisherige Datei funktioniert sofort nicht mehr (z. B. bei Weitergabe). Danach das neue Paket herunterladen und dem Teilnehmer schicken.",
   vpn_neu_tln: "Alle Teilnehmer bekommen neue VPN-Schlüssel. Die bisher verschickten Teilnehmer-Dateien funktionieren danach nicht mehr – für den nächsten Kurs die neuen Pakete herunterladen und verschicken. Der Admin-Zugang bleibt.",
   alles_loeschen: "Löscht ALLE Teilnehmer-Container und die Vorlage (nur Container mit dem Schulungs-Vermerk).",
 };
@@ -220,7 +221,7 @@ function zeigeAuswahl() {
 function sperreKnoepfe() {
   const laeuft = !!(STATUS && STATUS.auftrag) || !!laufenderAuftrag;
   document.querySelectorAll("[data-sammel]").forEach((b) => (b.disabled = laeuft || auswahl.size === 0));
-  document.querySelectorAll("[data-aktion],[data-einzel],[data-param],[data-modul],[data-client],#pc-speichern,#vpn-bis-speichern,#vpn-bis-aus").forEach((b) => (b.disabled = laeuft));
+  document.querySelectorAll("[data-aktion],[data-einzel],[data-param],[data-modul],[data-client],#pc-speichern,#vpn-bis-speichern,#vpn-bis-aus,#vpn-neu").forEach((b) => (b.disabled = laeuft));
 }
 
 function waehle(alle) {
@@ -246,6 +247,11 @@ $("#vpn-bis-speichern").addEventListener("click", () => {
   if (!/^\d{4}-\d{2}-\d{2}$/.test(v)) return meldung("Bitte ein Datum wählen.", true);
   ausfuehren("vpn_gueltig", [], v);
 });
+$("#vpn-neu").addEventListener("click", () => {
+  const v = $("#vpn-neu-wer").value;
+  if (!v) return meldung("Noch keine Teilnehmer-Zugänge vorhanden.", true);
+  ausfuehren("vpn_neu", [], v);
+});
 $("#vpn-bis-aus").addEventListener("click", () => ausfuehren("vpn_gueltig", [], "aus"));
 document.querySelectorAll("[data-param]").forEach((b) => b.addEventListener("click", () => {
   const v = $("#version").value.trim();
@@ -264,6 +270,9 @@ function zeichneVpn() {
   g.textContent = !bis ? "Teilnehmer-Zugänge: ohne Ablaufdatum." : bis < heute ? `Teilnehmer-Zugänge ABGELAUFEN (gültig bis ${de(bis)}). Admin-Zugang funktioniert weiter.` : `Teilnehmer-Zugänge gültig bis einschließlich ${de(bis)}, danach gesperrt. Admin-Zugang ohne Ablauf.`;
   g.classList.toggle("fehler", !!bis && bis < heute);
   if (document.activeElement !== $("#vpn-bis")) $("#vpn-bis").value = bis || "";
+  const w = $("#vpn-neu-wer"), alt = w.value;
+  w.replaceChildren(...v.zugaenge.filter((x) => x !== "admin").map((x) => el("option", { value: x, text: x.replace("tln", "Teilnehmer ") })));
+  if (alt) w.value = alt;
   const z = $("#vpn-links"); z.replaceChildren();
   if (!v.zugaenge.length) return;
   z.append(el("a", { href: "/api/vpn?name=admin", text: "Admin-Zugang", class: "knopf-link" }),
@@ -611,7 +620,7 @@ async function ausfuehren(aktion, tn, param) {
   const wer = a.tn ? (tn.length === STATUS.anzahl ? "alle Teilnehmer" : "Teilnehmer " + tn.join(", ")) : "";
   let bestaetigung;
   if (a.bestaetigung) {
-    const titel = `${a.titel}${wer ? ": " + wer : ""}${param && a.param === "version" ? " auf SVWS " + param : ""}${param && a.param === "client" ? " " + param : ""}?`;
+    const titel = `${a.titel}${wer ? ": " + wer : ""}${param && a.param === "version" ? " auf SVWS " + param : ""}${param && (a.param === "client" || a.param === "zugang") ? " " + param : ""}?`;
     bestaetigung = await frage(titel, (AKTIONS_TEXT[aktion] || "").replace("{param}", param || ""), a.bestaetigung !== "ja" ? a.bestaetigung : null);
     if (!bestaetigung) return;
   }

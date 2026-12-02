@@ -551,6 +551,7 @@ AKTIONEN = {
     "vpn_einrichten":  {"titel": "VPN einrichten/aktualisieren", "cmd": ["vpn.sh", "einrichten"], "bestaetigung": "ja"},
     "vpn_status":      {"titel": "VPN-Status", "cmd": ["vpn.sh", "status"]},
     "vpn_gueltig":     {"titel": "Teilnehmer-Zugang gueltig bis", "cmd": ["vpn.sh", "gueltig"], "param": "datum"},
+    "vpn_neu":         {"titel": "Neuer VPN-Schluessel fuer", "cmd": ["vpn.sh", "neu"], "param": "zugang", "bestaetigung": "ja"},
     "vpn_neu_tln":     {"titel": "Neue VPN-Schluessel fuer alle Teilnehmer", "cmd": ["vpn.sh", "neu", "alle-tln"], "bestaetigung": "ja"},
     "pc_anwenden":     {"titel": "PC-Zuordnung anwenden", "cmd": ["pc-zuordnung.sh", "anwenden"]},
     "alles_loeschen":  {"titel": "Alles loeschen",     "cmd": ["alles-loeschen.sh"], "stdin": "LOESCHEN\n", "bestaetigung": "LOESCHEN"},
@@ -587,7 +588,7 @@ class Auftraege:
             if self.laufend:
                 return None, f"Es laeuft schon ein Auftrag ({self.laufend['titel']}). Bitte warten."
             aid = time.strftime("%Y%m%d-%H%M%S") + "-" + secrets.token_hex(2)
-            eintrag = {"id": aid, "aktion": aktion, "titel": a["titel"] + (f" {param}" if param and a.get("param") in ("version", "client", "datum") else ""), "tn": tn, "benutzer": benutzer,
+            eintrag = {"id": aid, "aktion": aktion, "titel": a["titel"] + (f" {param}" if param and a.get("param") in ("version", "client", "datum", "zugang") else ""), "tn": tn, "benutzer": benutzer,
                        "start": time.time(), "ende": None, "rc": None, "befehl": " ".join(args)}
             self.liste.append(eintrag)
             self.laufend = eintrag
@@ -910,6 +911,10 @@ class Handler(BaseHTTPRequestHandler):
                 param = str(body.get("param", ""))
                 if param not in [x.get("version") for x in client_stand()["versionen"]]:
                     return self.senden(400, {"fehler": "Diese SchILD3-Version ist nicht auf dem Server gespeichert."})
+            elif a.get("param") == "zugang":
+                param = str(body.get("param", ""))
+                if not re.fullmatch(r"tln\d\d", param) or not 1 <= int(param[3:]) <= conf()["vpn_anzahl"]:
+                    return self.senden(400, {"fehler": "Unbekannter Teilnehmer-Zugang."})
             elif a.get("param") == "datum":
                 param = str(body.get("param", ""))
                 if param != "aus":
