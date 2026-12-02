@@ -20,23 +20,28 @@ Knopf auf der persoenlichen Startseite: Der erste Lauf dieses Skripts (Doppelkli
 richtet fuer den Windows-Benutzer den Knopf "Verbindungsdateien holen" ein. Danach genuegt der Knopf.
 
 ----------------------------------------------------------------------
-SchILD3-Client auf alle Teilnehmer-PCs verteilen (nur auf dem LEHRER-PC)
+SchILD3-Client fuer alle Teilnehmer-PCs aktualisieren (nur auf dem LEHRER-PC)
 
   SchILD3-Client verteilen.cmd
   schild3-client-verteilen.ps1
+
+Die Teilnehmer-PCs starten SchILD3 alle aus dem gemeinsamen Ordner G:\SchILD-Schulung\SchILD-NRW3.
+Aktualisiert wird also nur dieser eine Ordner.
 
 1. Admin-Oberflaeche, Reiter Server, "SchILD3-Client fuer die Teilnehmer-PCs":
    Version eintragen (z. B. 3.6.1, siehe github.com/SVWS-NRW/Schild-NRW-3/releases),
    "Auf GitHub pruefen", dann "Auf den Server laden". Geladene Versionen bleiben gespeichert;
    in der Liste darunter "Zur Installation auswaehlen" legt fest, welche verteilt wird
    (die erste geladene Version ist automatisch ausgewaehlt).
-2. Auf den Teilnehmer-PCs SchILD3 schliessen.
-3. Am Lehrer-PC (Konto mit Adminrechten auf den PCs) Doppelklick auf "SchILD3-Client verteilen.cmd".
-   Es holt die ZIP vom Server und kopiert sie ueber \PC\C$ nach
-   C:\Program Files (x86)\SchILD-NRW3 auf jeden PC (nur dort, wo die Version abweicht).
-   Am Ende steht je PC: vorher -> nachher, aktualisiert / schon aktuell / FEHLER.
-Oben in der .cmd: SCHULUNGSSERVER, TEILNEHMER_PCS (10.10.207.2-16), ORDNER.
-Nur nachsehen:      "SchILD3-Client verteilen.cmd" -NurPruefen
-Einen PC nachholen: "SchILD3-Client verteilen.cmd" -PCs 10.10.207.5
-Voraussetzung: SchILD3 ist auf dem PC schon einmal mit dem Setup installiert (Registrierung der OCX/DLL);
-danach wird nur noch der Programmordner ueberschrieben. In "Apps & Features" bleibt die alte Nummer stehen.
+2. SchILD3 auf ALLEN Teilnehmer-PCs schliessen.
+3. Am Lehrer-PC Doppelklick auf "SchILD3-Client verteilen.cmd".
+   Es holt die ZIP vom Server, sichert den alten Stand nach
+   G:\SchILD-Schulung\SchILD-NRW3_Sicherung_<alte Version> und kopiert die neue Version darueber.
+   Ist SchILD3 noch irgendwo offen, bricht es mit FEHLER ab (nichts veraendert).
+Oben in der .cmd: SCHULUNGSSERVER, ZIELORDNER.
+Nur nachsehen:  "SchILD3-Client verteilen.cmd" -NurPruefen
+Zurueck zur alten Version: in der Admin-Oberflaeche die alte Version auswaehlen und erneut starten
+(oder den Sicherungsordner zurueckkopieren). Sicherungsordner werden nicht automatisch geloescht.
+
+Andere Variante (SchILD3 lokal auf jedem PC): in der .cmd ZIELORDNER leer lassen; dann wird ueber
+\PC\C$ nach C:\Program Files (x86)\SchILD-NRW3 auf TEILNEHMER_PCS kopiert (Adminrechte noetig).

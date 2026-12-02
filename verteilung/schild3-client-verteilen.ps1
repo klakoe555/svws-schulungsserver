@@ -1,12 +1,15 @@
 # schild3-client-verteilen.ps1
-# Laeuft auf dem LEHRER-PC mit einem Konto, das auf den Teilnehmer-PCs Administrator ist.
-# Holt die auf dem Schulungsserver bereitgestellte SchILD3-Version (Admin-Oberflaeche, Reiter Server,
-# "SchILD3-Client fuer die PCs") und kopiert sie ueber die Admin-Freigabe \\PC\C$ in den Programmordner
-# jedes Teilnehmer-PCs. Auf den PCs wird nichts gestartet; die bisherige Installation wird ueberschrieben.
+# Laeuft auf dem LEHRER-PC. Holt die auf dem Schulungsserver zur Installation ausgewaehlte SchILD3-Version
+# (Admin-Oberflaeche, Reiter Server, "SchILD3-Client fuer die Teilnehmer-PCs") und kopiert sie
+#   a) in EINEN gemeinsamen Ordner, aus dem alle Teilnehmer-PCs SchILD3 starten (-Zielordner, z. B.
+#      G:\SchILD-Schulung\SchILD-NRW3; Schreibrechte dort genuegen). Der alte Stand wird vorher gesichert.
+#   b) ueber die Admin-Freigabe \\PC\C$ in den Programmordner jedes Teilnehmer-PCs (-PCs, Adminrechte noetig).
+# Es wird nichts gestartet; die bisherige Installation wird ueberschrieben.
 #
-# Aufruf normalerweise ueber "SchILD3-Client verteilen.cmd" (dort stehen Server und PC-Liste).
+# Aufruf normalerweise ueber "SchILD3-Client verteilen.cmd" (dort stehen Server und Ziel).
 #   -Server <IP[:Port]>    Schulungsserver (Pflicht)
-#   -PCs <Liste>           z. B. "10.10.207.2-16" oder "10.10.207.2,10.10.207.5" (Bereich nur im letzten Teil)
+#   -Zielordner <Pfad>     gemeinsamer Programmordner (Variante a); dann wird -PCs nicht beachtet
+#   -PCs <Liste>          z. B. "10.10.207.2-16" oder "10.10.207.2,10.10.207.5" (Bereich nur im letzten Teil)
 #   -Ordner <Pfad>         Programmordner auf den PCs, relativ zu C:\ (Standard: Program Files (x86)\SchILD-NRW3)
 #   -NurPruefen            nur die installierten Versionen anzeigen, nichts kopieren
 #   -Erzwingen             auch PCs mit gleicher Version neu kopieren
@@ -15,7 +18,8 @@
 
 param(
     [Parameter(Mandatory = $true)][string]$Server,
-    [Parameter(Mandatory = $true)][string]$PCs,
+    [string]$PCs = '',
+    [string]$Zielordner = '',
     [string]$Ordner = 'Program Files (x86)\SchILD-NRW3',
     [switch]$NurPruefen,
     [switch]$Erzwingen,
@@ -77,8 +81,14 @@ function Test-Gesperrt([string]$datei) {
     } catch { return $true }
 }
 
-$liste = @(Get-PcListe $PCs)
-if ($liste.Count -eq 0) { Abbruch 'Die PC-Liste ist leer.' }
+if ($Zielordner) {
+    $Zielordner = $Zielordner.TrimEnd('\')
+    $liste = @($Zielordner)
+} else {
+    if (-not $PCs) { Abbruch 'Bitte -Zielordner oder -PCs angeben.' }
+    $liste = @(Get-PcListe $PCs)
+    if ($liste.Count -eq 0) { Abbruch 'Die PC-Liste ist leer.' }
+}
 
 # ---------------------------------------------------------------- 1. Bereitgestellte Version vom Server
 $wc = New-Object System.Net.WebClient
@@ -99,7 +109,12 @@ $zipDatei = Join-Path $cache $info.datei
 $quelle = Join-Path $cache ('SchILD3_' + $info.version)
 New-Item -ItemType Directory -Force -Path $cache | Out-Null
 
-function Get-Sha([string]$d) { (Get-FileHash -LiteralPath $d -Algorithm SHA256).Hash.ToLower() }
+# .NET statt Get-FileHash/Expand-Archive: funktioniert auch, wenn PowerShell-Module nicht geladen werden koennen
+function Get-Sha([string]$d) {
+    $sha = [System.Security.Cryptography.SHA256]::Create(); $f = [System.IO.File]::OpenRead($d)
+    try { return (-join ($sha.ComputeHash($f) | ForEach-Object { $_.ToString('x2') })) } finally { $f.Close(); $sha.Dispose() }
+}
+Add-Type -AssemblyName System.IO.Compression.FileSystem
 
 if (-not $NurPruefen) {
     if (-not (Test-Path -LiteralPath $zipDatei) -or (Get-Sha $zipDatei) -ne $info.sha256) {
@@ -114,7 +129,7 @@ if (-not $NurPruefen) {
     if (-not (Test-Path -LiteralPath (Join-Path $quelle $Exe))) {
         Write-Host 'Entpacke ...'
         if (Test-Path -LiteralPath $quelle) { Remove-Item -LiteralPath $quelle -Recurse -Force }
-        Expand-Archive -LiteralPath $zipDatei -DestinationPath $quelle -Force
+        [System.IO.Compression.ZipFile]::ExtractToDirectory($zipDatei, $quelle)
         if (-not (Test-Path -LiteralPath (Join-Path $quelle $Exe))) { Abbruch "$Exe fehlt in der ZIP." }
     }
     # alte Zwischenstaende entfernen
@@ -125,7 +140,7 @@ $sollVersion = if ($NurPruefen) { $info.version } else { Get-Version (Join-Path 
 
 # ---------------------------------------------------------------- 3. Anmeldung an den PCs (optional)
 $cred = $null
-if ($Benutzer -and -not $ZielVorlage) {
+if ($Benutzer -and -not $ZielVorlage -and -not $Zielordner) {
     $cred = Get-Credential -UserName $Benutzer -Message 'Konto mit Adminrechten auf den Teilnehmer-PCs'
     if (-not $cred) { Abbruch 'Keine Anmeldedaten eingegeben.' }
 }
@@ -134,21 +149,24 @@ if ($Benutzer -and -not $ZielVorlage) {
 $ergebnis = New-Object System.Collections.Generic.List[object]
 $protokoll = Join-Path $cache ("verteilen_{0:yyyy-MM-dd_HHmmss}.txt" -f (Get-Date))
 Write-Host ''
-Write-Host ("{0} PC(s): {1}" -f $liste.Count, ($liste -join ', '))
+if ($Zielordner) { Write-Host "Gemeinsamer Ordner: $Zielordner" } else { Write-Host ("{0} PC(s): {1}" -f $liste.Count, ($liste -join ', ')) }
 Write-Host ''
 
 foreach ($ip in $liste) {
-    $ziel = if ($ZielVorlage) { $ZielVorlage.Replace('{IP}', $ip) } else { "\\$ip\C$\$Ordner" }
-    $zeile = [ordered]@{ PC = $ip; Vorher = ''; Nachher = ''; Ergebnis = '' }
-    Write-Host ("{0,-16}" -f $ip) -NoNewline
+    $ziel = if ($Zielordner) { $Zielordner } elseif ($ZielVorlage) { $ZielVorlage.Replace('{IP}', $ip) } else { "\\$ip\C$\$Ordner" }
+    $zeile = [ordered]@{ PC = $(if ($Zielordner) { 'Ordner' } else { $ip }); Vorher = ''; Nachher = ''; Ergebnis = '' }
+    Write-Host ("{0,-16}" -f $zeile.PC) -NoNewline
     $laufwerk = $null
     try {
-        if (-not (Test-Smb $ip)) { throw 'nicht erreichbar (aus oder Firewall)' }
+        if (-not $Zielordner -and -not (Test-Smb $ip)) { throw 'nicht erreichbar (aus oder Firewall)' }
         if ($cred) {
             $laufwerk = 'SchILD3Ziel'
             New-PSDrive -Name $laufwerk -PSProvider FileSystem -Root "\\$ip\C$" -Credential $cred -ErrorAction Stop | Out-Null
         }
-        if (-not (Test-Path -LiteralPath (Split-Path $ziel -Parent))) { throw "kein Zugriff auf $(Split-Path $ziel -Parent) (Adminrechte/Freigabe C$?)" }
+        if (-not (Test-Path -LiteralPath (Split-Path $ziel -Parent))) {
+            if ($Zielordner) { throw "kein Zugriff auf $(Split-Path $ziel -Parent) (Laufwerk verbunden?)" }
+            throw "kein Zugriff auf $(Split-Path $ziel -Parent) (Adminrechte/Freigabe C$?)"
+        }
         $zielExe = Join-Path $ziel $Exe
         $vorher = Get-Version $zielExe
         $zeile.Vorher = if ($vorher) { $vorher } else { '-' }
@@ -159,8 +177,19 @@ foreach ($ip in $liste) {
         } elseif ($vorher -eq $sollVersion -and -not $Erzwingen) {
             $zeile.Nachher = $vorher; $zeile.Ergebnis = 'schon aktuell'
         } elseif (Test-Gesperrt $zielExe) {
-            $zeile.Nachher = $vorher; throw 'SchILD3 ist dort geoeffnet - bitte schliessen und erneut starten'
+            $zeile.Nachher = $vorher
+            if ($Zielordner) { throw 'SchILD3 ist noch auf mindestens einem PC geoeffnet - ueberall schliessen und erneut starten' }
+            throw 'SchILD3 ist dort geoeffnet - bitte schliessen und erneut starten'
         } else {
+            if ($Zielordner) {
+                # alten Stand einmal sichern: <Zielordner>_Sicherung_<alte Version> (wird nicht automatisch geloescht)
+                $sicherung = '{0}_Sicherung_{1}' -f $ziel, $vorher
+                if (-not (Test-Path -LiteralPath $sicherung)) {
+                    & robocopy.exe $ziel $sicherung /E /R:1 /W:2 /NP /NFL /NDL /NJH /NJS | Out-Null
+                    if ($LASTEXITCODE -ge 8) { throw "Sicherung nach $sicherung fehlgeschlagen (robocopy $LASTEXITCODE)" }
+                    $zeile.Sicherung = $sicherung
+                }
+            }
             $rc = & robocopy.exe $quelle $ziel /E /R:1 /W:2 /NP /NFL /NDL /NJH /NJS
             $rc = $LASTEXITCODE
             $nachher = Get-Version $zielExe
@@ -184,11 +213,17 @@ foreach ($ip in $liste) {
 # ---------------------------------------------------------------- 5. Zusammenfassung
 $fehler = @($ergebnis | Where-Object { $_.Ergebnis -like 'FEHLER*' })
 Write-Host ''
-Write-Host ("Fertig: {0} PC(s), davon {1} mit Fehler. Protokoll: {2}" -f $ergebnis.Count, $fehler.Count, $protokoll)
+if ($Zielordner) {
+    $s = $ergebnis[0].Sicherung
+    if ($s) { Write-Host "Alter Stand gesichert in: $s" }
+    Write-Host ("Fertig{0}. Protokoll: {1}" -f $(if ($fehler.Count) { ' mit Fehler' } else { '' }), $protokoll)
+} else {
+    Write-Host ("Fertig: {0} PC(s), davon {1} mit Fehler. Protokoll: {2}" -f $ergebnis.Count, $fehler.Count, $protokoll)
+}
 $kopf = "SchILD3-Client verteilen {0:yyyy-MM-dd HH:mm}, gewuenscht {1} (Datei {2})" -f (Get-Date), $sollVersion, $info.version
 ($kopf, ($ergebnis | Format-Table -AutoSize | Out-String -Width 200)) | Set-Content -LiteralPath $protokoll -Encoding UTF8
 if ($fehler.Count -gt 0) {
-    Write-Host 'PCs mit Fehler koennen spaeter mit -PCs "<IP>" einzeln nachgeholt werden.' -ForegroundColor Yellow
+    if (-not $Zielordner) { Write-Host 'PCs mit Fehler koennen spaeter mit -PCs "<IP>" einzeln nachgeholt werden.' -ForegroundColor Yellow }
     exit 2
 }
 exit 0
