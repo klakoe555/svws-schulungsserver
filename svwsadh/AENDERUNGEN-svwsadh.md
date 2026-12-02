@@ -137,3 +137,7 @@ VPN-Test vom Laptop (Docker mit WireGuard): tln01 erreicht Startseite, eigenen S
 
 Getestet am 02.12.2026 auf dem Laptop-pve: 9.9.9 → „gibt es nicht“, 1.5.2 installiert, Seite lädt im Browser (Edge headless: Startbildschirm „Laufbahnplanung Oberstufe“, v1.5.2).
 Nachtrag: `schild3-web.sh` (eingebettete tln.html): Kachel „SVWS-Laufbahnplanung“ (lila) auf /tln/n und Zeile unter „Alle Adressen“, nur sichtbar, wenn /laufbahnplanung/version.json existiert; Status „bereit · Version“. Auf dem Laptop-pve mit `bash schild3-web.sh 15` eingespielt und im Browser geprüft.
+
+## 02.12.2026: Versionsnummer in der Kopfleiste
+
+`install.sh` schreibt bei jeder Aktualisierung `BUILD` mit `version=2.N` (N = Anzahl der Commits seit Nr. 23; 2.0 = Stand 8ea9573) und Build-Nr./Stand. Die Admin-Oberfläche zeigt „Version 2.N“ links in der Kopfleiste (auch vor der Anmeldung, `/api/version`), Details als Tooltip. Wichtig: nur Aktualisierungen mit `install.sh` zählen; von Hand kopierte Dateien ändern die Nummer nicht.
