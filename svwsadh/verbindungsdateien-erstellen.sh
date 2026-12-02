@@ -1,7 +1,7 @@
 #!/bin/bash
 # Erstellt die SchILD3-Verbindungsdateien (*.con) fuer alle Teilnehmer und alle Datenbanken neu.
 # Ergebnis: ./verbindungsdateien/Tln_NN/<schema>_Tln_NN.con  und  ./verbindungsdateien/verbindungsdateien.zip
-# Die Teilnehmer kopieren ihre Dateien nach C:\SVWS-Arbeitsverzeichnis\Connection-Files\
+# Die Teilnehmer kopieren ihre Dateien nach H:\SVWS-Arbeitsverzeichnis\Connection-Files\
 #
 # Das Kennwort steht in den .con-Dateien verschluesselt. SchILD3 verschluesselt es selbst; das verschluesselte
 # Kennwort wird deshalb einmal aus einer mit SchILD3 erzeugten Datei uebernommen (SCHILD_PASSWORT_CON in schulung.conf).
@@ -35,7 +35,7 @@ Benutzer: $SCHEMA_BENUTZER   Datenbanken: ${SCHEMATA[*]}
 
 Einrichtung am Teilnehmer-PC:
 1. "Verbindungsdateien holen.cmd" ausfuehren (holt die eigenen Dateien von http://$SERVER_IP/verbindungsdateien.zip)
-   oder die Dateien aus dem eigenen Ordner Tln_nn von Hand nach C:\\SVWS-Arbeitsverzeichnis\\Connection-Files\\ kopieren.
+   oder die Dateien aus dem eigenen Ordner Tln_nn von Hand nach H:\\SVWS-Arbeitsverzeichnis\\Connection-Files\\ kopieren.
 2. SchILD3 starten und die gewuenschte Verbindung (z. B. rs_02_2026_Tln_nn) auswaehlen.
 EOF
 sed -i 's/$/\r/' "$ZIEL/LIESMICH.txt"

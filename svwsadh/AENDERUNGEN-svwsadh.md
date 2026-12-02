@@ -76,3 +76,7 @@ Wunsch: Der Proxmox-Host soll im Netz unter `svwsadh.adh.schulen-bochum.nrw` (IS
 
 Unverändert: Startseite und Admin-Oberfläche lauschen auf allen Adressen des Hosts (erreichbar unter 10.30.2.2 und 10.100.1.100), PC-Zuordnung (kein NAT), .con-Dateien (zeigen direkt auf die Container 10.100.1.2–16), `ADMIN_NETZ`.
 Netzplan: `_Dokumentation/Netzplan_Schulungsnetz_svwsadh.pdf`. Noch nicht auf dem Host ausgeführt.
+
+## 02.12.2026: Verbindungsdateien nach H:\
+
+Im Schulungsraum liegt das SVWS-Arbeitsverzeichnis auf **H:** (Benutzerlaufwerk). `Verbindungsdateien holen.cmd` hat dafür oben die neue Zeile `set ZIELORDNER=H:\SVWS-Arbeitsverzeichnis\Connection-Files` und übergibt sie mit `-Ziel` an `verbindungsdateien-holen.ps1` (Standardwert dort ebenfalls H:\). Hinweistexte angepasst in `tln.html` (Kasten Anmeldung, in `schild3-web.sh` neu gepackt), `admin/index.html`, `verbindungsdateien-erstellen.sh`, `LIESMICH.txt`, README. Auf pve wirksam nach `--nur-dateien`-Update und `bash schild3-web.sh 15`.

@@ -13,7 +13,7 @@ Am Teilnehmer-PC:
   Ziel:  "\...\Schild-Schulung\Verbindungsdateien holen.cmd" -Still
 
 Der Server erkennt den PC an seiner IP (PC-Zuordnung in der Admin-Oberflaeche, Reiter Startseiten)
-und liefert nur dessen eigene Dateien nach C:\SVWS-Arbeitsverzeichnis\Connection-Files.
+und liefert nur dessen eigene Dateien nach H:\SVWS-Arbeitsverzeichnis\Connection-Files.
 Neue Dateien auf dem Server: Admin-Oberflaeche "Verbindungsdateien neu erstellen".
 
 Knopf auf der persoenlichen Startseite: Der erste Lauf dieses Skripts (Doppelklick oder Autostart)

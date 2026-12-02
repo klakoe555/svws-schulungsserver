@@ -2,7 +2,7 @@
 # Laeuft auf dem Teilnehmer-PC (normale Benutzerrechte genuegen).
 # Holt vom Schulungsserver http://<Server>/verbindungsdateien.zip. Der Server erkennt den PC an seiner
 # IP-Adresse (pc-zuordnung.conf / Admin-Oberflaeche, Reiter Startseiten) und liefert nur dessen eigene
-# SchILD3-Verbindungsdateien. Sie landen in C:\SVWS-Arbeitsverzeichnis\Connection-Files.
+# SchILD3-Verbindungsdateien. Sie landen in H:\SVWS-Arbeitsverzeichnis\Connection-Files.
 #
 # Aufruf normalerweise ueber "Verbindungsdateien holen.cmd" (dort steht die Server-Adresse).
 #   -Server <IP[:Port]>  Schulungsserver (Pflicht)
@@ -18,7 +18,7 @@
 
 param(
     [Parameter(Mandatory = $true)][string]$Server,
-    [string]$Ziel = 'C:\SVWS-Arbeitsverzeichnis\Connection-Files',
+    [string]$Ziel = 'H:\SVWS-Arbeitsverzeichnis\Connection-Files',
     [switch]$Probelauf,
     [switch]$Still,
     [switch]$Knopf
