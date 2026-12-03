@@ -835,7 +835,7 @@ async function ladeAuftraege(neuesten) {
     s.append(el("option", { value: a.id, text: `${zeit}  ${a.titel}${a.tn && a.tn.length ? " " + a.tn.join(",") : ""}  (${erg})` }));
   }
   if (logId) s.value = logId;
-  if (neuesten && r.laufend) zeigeAuftrag(r.laufend);
+  if (neuesten && !logId) { const z = r.laufend || (r.liste[0] && r.liste[0].id); if (z) zeigeAuftrag(z); }
 }
 $("#auftrag-wahl").addEventListener("change", (e) => e.target.value && zeigeAuftrag(e.target.value));
 
