@@ -2,12 +2,24 @@
 # Schritt 3: Importiert alle SVWS-Backups (*.sqlite) aus dem Ordner ./backups in den Vorlage-Container.
 # Schema-Name = Dateiname ohne Datum, z. B. gs_lindenhof_20261118_1934.sqlite -> gs_lindenhof
 # Ein vorhandenes Schema gleichen Namens wird ersetzt.
+# Dateien, die in backups/nicht-importieren.txt stehen (Auswahl in der Admin-Oberflaeche, Reiter Vorlage), werden uebersprungen.
 source "$(dirname "$0")/lib.sh"
 IP=$(vorlage_ip)
 DIR="$SKRIPT_DIR/backups"
 shopt -s nullglob
-DATEIEN=("$DIR"/*.sqlite)
-[ ${#DATEIEN[@]} -gt 0 ] || fehler "Keine .sqlite-Dateien in $DIR gefunden."
+ALLE=("$DIR"/*.sqlite)
+[ ${#ALLE[@]} -gt 0 ] || fehler "Keine .sqlite-Dateien in $DIR gefunden."
+AUS="$DIR/nicht-importieren.txt"
+DATEIEN=()
+for f in "${ALLE[@]}"; do
+  if [ -f "$AUS" ] && tr -d '\r' < "$AUS" | grep -qxF -- "$(basename "$f")"; then
+    log "Uebersprungen (abgewaehlt): $(basename "$f")"
+  else
+    DATEIEN+=("$f")
+  fi
+done
+[ ${#DATEIEN[@]} -gt 0 ] || fehler "Alle Backups sind abgewaehlt (backups/nicht-importieren.txt). Mindestens eines auswaehlen."
+log "${#DATEIEN[@]} von ${#ALLE[@]} Backups werden importiert."
 ist_schulungs_ct "$VORLAGE_ID" || fehler "Vorlage $VORLAGE_ID fehlt oder gehoert nicht zur Schulung."
 ist_template "$VORLAGE_ID" && fehler "Die Vorlage ist schon abgeschlossen (Template). Fuer neue Datenbanken die Vorlage neu bauen."
 warte_auf_svws "$IP"

@@ -22,9 +22,9 @@ const AKTIONS_TEXT = {
   module_wenom_nein: "WeNoM wird beim nächsten Bau der Vorlage und bei neuen Teilnehmern nicht mehr installiert. Vorhandene Container behalten es.",
   tn_konferenz: "Installiert bzw. aktualisiert die Konferenzübersicht (Version aus den Modul-Einstellungen) in den ausgewählten laufenden Containern und setzt die Portweiterleitung 8500+n. SVWS und Datenbanken bleiben unverändert.",
   tn_wenom: "Installiert bzw. aktualisiert WeNoM (gleiche Version wie SVWS) in den ausgewählten laufenden Containern und setzt die Portweiterleitung 8600+n. Eine vorhandene WeNoM-Datenbank bleibt erhalten; SVWS wird kurz neu gestartet, wenn das Zertifikat neu eingetragen wird.",
-  backups_importieren: "Importiert alle Backups aus dem Ordner backups in die Vorlage (ca. 7 Minuten).",
+  backups_importieren: "Importiert die angehakten Backups (Tabelle „Datenbanken für die Vorlage“) in die Vorlage (ca. 1–2 Minuten je Backup).",
   vorlage_abschliessen: "Macht die Vorlage zum Template. Danach sind die Datenbanken eingefroren.",
-  vorlage_aktualisieren: "Ablauf: Version prüfen → alte Vorlage sichern → ALLE Teilnehmer-Container und die Vorlage löschen (Daten der Teilnehmer gehen verloren) → Vorlage mit SVWS {param} und den gewählten Modulen bauen → sqlite-Backups importieren → Teilnehmer neu anlegen. Dauer ca. 15 Minuten.",
+  vorlage_aktualisieren: "Ablauf: Version prüfen → alte Vorlage sichern → ALLE Teilnehmer-Container und die Vorlage löschen (Daten der Teilnehmer gehen verloren) → Vorlage mit SVWS {param} und den gewählten Modulen bauen → die angehakten sqlite-Backups importieren → Teilnehmer neu anlegen. Dauer ca. 15 Minuten.",
   vorlage_wiederherstellen: "Ersetzt die Vorlage durch die Sicherung {param}. Geht nur, wenn keine Teilnehmer-Container existieren (vorher „Alles löschen“). Danach alle Teilnehmer anhaken → Anlegen.",
   sicherung_loeschen: "Die Sicherungsdatei {param} wird endgültig gelöscht.",
   lbp_installieren: "Lädt SVWS-Laufbahnplanung-{param}.zip von GitHub (SVWS-Server-Release) und legt sie einmal auf dem Server ab. Eine vorher installierte Version wird ersetzt.",
@@ -130,6 +130,7 @@ async function ladeStatus() {
   $("#vorlage-kopf").textContent = `SVWS ${STATUS.svws_version} · Container ${v.id} (${v.ip}): ${vt}`;
   zeigeModule();
   zeichneSicherungen();
+  zeichneBackups();
   $("#schutz-info").textContent = `Löschsperre: nur Container mit Vermerk „SVWS-Schulung“. Nie angefasst: ${STATUS.geschuetzt.join(", ") || "–"}.`;
   $("#netz-knopf").textContent = (STATUS.netz_vorhanden === "ja" || STATUS.netz_modus === "direkt") ? "Netz prüfen" : "Netz einrichten";
   $("#stand").textContent = "Stand " + STATUS.zeit;
@@ -230,7 +231,7 @@ function zeigeAuswahl() {
 function sperreKnoepfe() {
   const laeuft = !!(STATUS && STATUS.auftrag) || !!laufenderAuftrag;
   document.querySelectorAll("[data-sammel]").forEach((b) => (b.disabled = laeuft || auswahl.size === 0));
-  document.querySelectorAll("[data-aktion],[data-einzel],[data-param],[data-modul],[data-client],[data-lbp],#pc-speichern,#vpn-bis-speichern,#vpn-bis-aus,#vpn-neu").forEach((b) => (b.disabled = laeuft));
+  document.querySelectorAll("[data-aktion],[data-einzel],[data-param],[data-modul],[data-client],[data-lbp],#pc-speichern,#backup-speichern,#vpn-bis-speichern,#vpn-bis-aus,#vpn-neu").forEach((b) => (b.disabled = laeuft));
 }
 
 function waehle(alle) {
@@ -342,6 +343,52 @@ function zeichneSicherungen() {
   }
   sperreKnoepfe();
 }
+// ---------------------------------------------------------------- Datenbanken (sqlite-Backups) fuer die Vorlage
+let backupGeaendert = false;
+function backupHaken() { return [...document.querySelectorAll("#backup-tabelle tbody input[type=checkbox]")]; }
+function zeigeBackupStand() {
+  const h = backupHaken(), an = h.filter((c) => c.checked);
+  $("#backup-alle").checked = h.length > 0 && an.length === h.length;
+  $("#backup-alle").indeterminate = an.length > 0 && an.length < h.length;
+  // gleicher Schema-Name zweimal angehakt: das spaetere Backup ersetzt das fruehere
+  const zahl = {};
+  an.forEach((c) => (zahl[c.dataset.schema] = (zahl[c.dataset.schema] || 0) + 1));
+  h.forEach((c) => c.closest("tr").querySelector(".schema").classList.toggle("fehler-text", c.checked && zahl[c.dataset.schema] > 1));
+  const doppelt = Object.keys(zahl).filter((k) => zahl[k] > 1);
+  $("#backup-stand").textContent = (backupGeaendert ? "Nicht gespeichert. " : "") +
+    `${an.length} von ${h.length} Backups werden beim nächsten Bau der Vorlage importiert.` +
+    (doppelt.length ? ` Achtung: Schema ${doppelt.join(", ")} ist mehrfach angehakt – das letzte überschreibt die anderen.` : "");
+}
+function zeichneBackups() {
+  if (backupGeaendert) return;          // ungespeicherte Haken nicht beim Neuladen ueberschreiben
+  const liste = STATUS.backups || [], tb = $("#backup-tabelle tbody"); tb.replaceChildren();
+  if (!liste.length) {
+    tb.append(el("tr", {}, el("td", { colSpan: 5, class: "hinweis", text: "Keine .sqlite-Dateien im Ordner backups." })));
+  }
+  for (const x of liste) {
+    const cb = el("input", { type: "checkbox", checked: x.import, "data-schema": x.schema });
+    cb.setAttribute("aria-label", x.datei);
+    cb.addEventListener("change", () => { backupGeaendert = true; zeigeBackupStand(); });
+    const zeile = el("tr", {}, el("td", {}, cb), el("td", { text: x.datei, class: "mono" }),
+      el("td", { text: x.schema, class: "mono schema" }), el("td", { text: `${x.mb} MB`, class: "zahl" }), el("td", { text: x.datum }));
+    zeile.querySelector("td:nth-child(2)").addEventListener("click", () => { cb.checked = !cb.checked; cb.dispatchEvent(new Event("change")); });
+    tb.append(zeile);
+  }
+  zeigeBackupStand();
+}
+$("#backup-alle").addEventListener("change", (e) => {
+  backupHaken().forEach((c) => (c.checked = e.target.checked)); backupGeaendert = true; zeigeBackupStand();
+});
+$("#backup-speichern").addEventListener("click", async () => {
+  const gewaehlt = backupHaken().filter((c) => c.checked).map((c) => c.getAttribute("aria-label"));
+  if (!gewaehlt.length) return meldung("Bitte mindestens ein Backup anhaken, sonst hat die Vorlage keine Datenbank.", true);
+  try {
+    const r = await api("/api/backups", { import: gewaehlt });
+    backupGeaendert = false; STATUS.backups = r.backups; zeichneBackups();
+    meldung("Auswahl gespeichert. Sie gilt beim nächsten „Vorlage aktualisieren“ bzw. „sqlite-Backups importieren“.");
+  } catch (e) { meldung(e.message, true); }
+});
+
 document.querySelectorAll("[data-aktion]").forEach((b) => b.addEventListener("click", () => ausfuehren(b.dataset.aktion, [])));
 
 // ---------------------------------------------------------------- Persoenliche Startseite je PC

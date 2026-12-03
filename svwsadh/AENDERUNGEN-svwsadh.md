@@ -142,3 +142,7 @@ Nachtrag: `schild3-web.sh` (eingebettete tln.html): Kachel „SVWS-Laufbahnplanu
 
 `install.sh` schreibt bei jeder Aktualisierung `BUILD` mit `version=2.N` (N = Anzahl der Commits seit Nr. 23; 2.0 = Stand 8ea9573) und Build-Nr./Stand. Die Admin-Oberfläche zeigt „Version 2.N“ links in der Kopfleiste (auch vor der Anmeldung, `/api/version`), Details als Tooltip. Wichtig: nur Aktualisierungen mit `install.sh` zählen; von Hand kopierte Dateien ändern die Nummer nicht.
 Nachtrag: Startseite /tln/n nennt für den SVWS-Admin-Client jetzt den Datenbank-Benutzer (svwsschulung + Datenbank-Kennwort) statt „Admin, Kennwort leer“ (das gilt nur für den Web-Client).
+
+## 03.12.2026: Datenbanken für die Vorlage auswählen
+
+Reiter „Vorlage“ hat die Tabelle „Datenbanken für die Vorlage (sqlite-Backups)“: alle `.sqlite`-Dateien in `backups/` mit Schema-Name, Größe und Stand, je ein Haken, Knopf „Auswahl speichern“. Abgewählte Dateien stehen in `backups/nicht-importieren.txt` (bleibt bei `install.sh` erhalten, neue Dateien sind automatisch ausgewählt). `backups-importieren.sh` überspringt sie und damit auch „Vorlage aktualisieren“. Warnung, wenn zwei angehakte Dateien denselben Schema-Namen ergeben. Neue API `POST /api/backups` (nur vorhandene Dateinamen, mindestens eine Datei, nicht während eines Auftrags).

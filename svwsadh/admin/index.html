@@ -107,6 +107,15 @@
         </tr>
       </tbody>
     </table>
+    <h3 title="Dateien im Ordner backups neben den Skripten. Angehakte Backups werden beim nächsten „Vorlage aktualisieren“ bzw. „sqlite-Backups importieren“ als Datenbank in die Vorlage übernommen. Neue Dateien sind automatisch angehakt. Die Teilnehmer-Container bekommen die Datenbanken erst über eine neu gebaute Vorlage.">Datenbanken für die Vorlage (sqlite-Backups)</h3>
+    <table id="backup-tabelle" class="sicherungen">
+      <thead><tr><th><input type="checkbox" id="backup-alle" aria-label="alle Backups auswählen"></th><th>Datei</th><th>Schema</th><th>Größe</th><th>Stand</th></tr></thead>
+      <tbody></tbody>
+    </table>
+    <div class="knoepfe">
+      <button id="backup-speichern">Auswahl speichern</button>
+      <span class="hinweis" id="backup-stand"></span>
+    </div>
     <h3>Sicherungen der Vorlage</h3>
     <div class="knoepfe"><button data-aktion="vorlage_sichern">Vorlage jetzt sichern</button></div>
     <table id="sicherungen" class="sicherungen"><tbody></tbody></table>

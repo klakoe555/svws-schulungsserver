@@ -218,7 +218,7 @@ def status_gesamt():
             "auftrag": AUFTRAEGE.laufend_id(), "verbindungsdateien": vd_stand(), "schild3_client": client_stand(), "vpn": vpn_stand(), "laufbahnplanung": lbp_stand(),
             "svws_version": c["svws_version"],
             "module": {"konferenz_version": c["konferenz_version"], "wenom": c["wenom"]},
-            "sicherungen": sicherungen(c["vorlage_id"]), "zeit": time.strftime("%H:%M:%S")}
+            "sicherungen": sicherungen(c["vorlage_id"]), "backups": backups_stand(), "zeit": time.strftime("%H:%M:%S")}
 
 
 DUMP_DIR = "/var/lib/vz/dump"
@@ -237,6 +237,53 @@ def sicherungen(vorlage_id):
         liste.append({"datei": os.path.basename(pfad), "mb": st.st_size // 1048576, "zeit": st.st_mtime,
                       "datum": time.strftime("%d.%m.%Y %H:%M", time.localtime(st.st_mtime)), "notiz": notiz})
     return sorted(liste, key=lambda x: -x["zeit"])
+
+
+BACKUP_DIR = os.path.join(SKRIPT_DIR, "backups")
+BACKUP_AUS = os.path.join(BACKUP_DIR, "nicht-importieren.txt")   # abgewaehlte Dateien, je Zeile ein Name
+
+
+def schema_aus_datei(name):
+    """Wie backups-importieren.sh: Datum am Ende weg, klein, alles ausser a-z0-9_ (bytweise) -> _."""
+    s = re.sub(r"_[0-9]{8}_[0-9]{4,6}$", "", name[:-len(".sqlite")])
+    return "".join(chr(b + 32) if 65 <= b <= 90 else (chr(b) if (97 <= b <= 122 or 48 <= b <= 57 or b == 95) else "_")
+                   for b in s.encode("utf-8"))
+
+
+def backups_abgewaehlt():
+    try:
+        return {z.strip() for z in open(BACKUP_AUS, encoding="utf-8") if z.strip() and not z.startswith("#")}
+    except OSError:
+        return set()
+
+
+def backups_stand():
+    """sqlite-Backups im Ordner backups/: was beim Bau der Vorlage importiert wird."""
+    aus, liste = backups_abgewaehlt(), []
+    for pfad in glob.glob(os.path.join(BACKUP_DIR, "*.sqlite")):
+        name, st = os.path.basename(pfad), os.stat(pfad)
+        liste.append({"datei": name, "schema": schema_aus_datei(name), "mb": round(st.st_size / 1048576, 1),
+                      "datum": time.strftime("%d.%m.%Y %H:%M", time.localtime(st.st_mtime)), "import": name not in aus})
+    liste.sort(key=lambda x: x["datei"].lower())
+    zaehler = {}
+    for x in liste:
+        if x["import"]:
+            zaehler[x["schema"]] = zaehler.get(x["schema"], 0) + 1
+    for x in liste:
+        x["doppelt"] = x["import"] and zaehler[x["schema"]] > 1
+    return liste
+
+
+def backups_auswahl_schreiben(gewaehlt):
+    alle = [x["datei"] for x in backups_stand()]
+    aus = [d for d in alle if d not in gewaehlt]
+    tmp = BACKUP_AUS + ".neu"
+    with open(tmp, "w", encoding="utf-8", newline="\n") as f:
+        f.write("# Diese Backups werden beim Bau der Vorlage NICHT importiert (Admin-Oberflaeche, Reiter Vorlage).\n")
+        f.write("# Neue Dateien im Ordner backups werden automatisch importiert.\n")
+        f.write("".join(d + "\n" for d in aus))
+    os.replace(tmp, BACKUP_AUS)
+    return len(alle) - len(aus), aus
 
 
 def vd_stand():
@@ -870,6 +917,24 @@ class Handler(BaseHTTPRequestHandler):
             if fehler:
                 return self.senden(409, {"fehler": "Gespeichert, aber nicht angewendet: " + fehler})
             return self.senden(200, {"auftrag": eintrag})
+        if pfad == "/api/backups":
+            gewaehlt = body.get("import")
+            vorhanden = {x["datei"] for x in backups_stand()}
+            if not isinstance(gewaehlt, list) or not all(isinstance(d, str) for d in gewaehlt):
+                return self.senden(400, {"fehler": "ungueltige Anfrage"})
+            unbekannt = [d for d in gewaehlt if d not in vorhanden]
+            if unbekannt:
+                return self.senden(400, {"fehler": f"Datei nicht (mehr) vorhanden: {unbekannt[0]}. Seite neu laden."})
+            if not gewaehlt:
+                return self.senden(400, {"fehler": "Bitte mindestens ein Backup auswaehlen, sonst hat die Vorlage keine Datenbank."})
+            if AUFTRAEGE.laufend:
+                return self.senden(409, {"fehler": f"Es laeuft schon ein Auftrag ({AUFTRAEGE.laufend['titel']}). Bitte warten."})
+            try:
+                n, aus = backups_auswahl_schreiben(set(gewaehlt))
+            except OSError as e:
+                return self.senden(500, {"fehler": f"Konnte nicht speichern: {e}"})
+            audit(f"BACKUP-AUSWAHL {s['benutzer']} {n} ausgewaehlt, abgewaehlt: {', '.join(aus) or '-'}")
+            return self.senden(200, {"backups": backups_stand()})
         if pfad == "/api/termine":
             termine = body.get("termine")
             if (not isinstance(body.get("offiziell"), bool) or body.get("eigene") not in DOKU_MODI
