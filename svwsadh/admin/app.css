@@ -170,3 +170,6 @@ button.schalter.an:hover:not(:disabled) { color: #fff; filter: brightness(1.1); 
 .termin-editor .zeile { display: flex; flex-wrap: wrap; gap: .8rem; align-items: center; margin: .3rem 0; }
 .termin-editor .mods { display: flex; flex-wrap: wrap; gap: .3rem 1rem; }
 .termin-editor .mods label { white-space: nowrap; }
+/* Reiter Server: jeder Bereich in einem gut sichtbaren Rahmen mit runden Ecken */
+.bereich { border: 2px solid #9fb3c8; border-radius: 10px; padding: .2rem 1rem .8rem; margin: .9rem 0; }
+.bereich > h3:first-child { margin-top: .7rem; }

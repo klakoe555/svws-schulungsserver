@@ -143,12 +143,16 @@
   <div class="reiter-inhalt" data-inhalt="server" role="tabpanel">
   <section class="karte">
     <h2>Server</h2>
+    <div class="bereich">
+    <h3>Server prüfen</h3>
     <div class="knoepfe">
       <button data-aktion="status">Status (status.sh)</button>
       <button data-aktion="pruefen">Prüfung (pruefen.sh)</button>
       <button data-aktion="netz" id="netz-knopf">Netz prüfen</button>
       <button data-aktion="alles_loeschen" class="gefahr">Alles löschen …</button>
     </div>
+    </div>
+    <div class="bereich">
     <h3>SchILD3-Verbindungsdateien</h3>
     <p class="hinweis">Eine .con-Datei je Teilnehmer und Datenbank (Ports 34xx/84xx, Benutzer svwsschulung, Kennwort schon eingetragen). Die Teilnehmer kopieren sie nach H:\SVWS-Arbeitsverzeichnis\Connection-Files\.</p>
     <div class="knoepfe">
@@ -156,6 +160,8 @@
       <a id="vd-link" class="knopf-link" href="/api/download" hidden>Alle als ZIP herunterladen</a>
     </div>
     <p class="hinweis" id="vd-stand"></p>
+    </div>
+    <div class="bereich">
     <h3>SVWS-Laufbahnplanung</h3>
     <p class="hinweis">Web-App zur Laufbahnplanung in der Oberstufe aus dem <a href="https://github.com/SVWS-NRW/SVWS-Server/releases" target="_blank" rel="noopener">SVWS-Server-Release</a>. Sie läuft komplett im Browser (die .lp-Datei eines Schülers wird dort geöffnet) und wird deshalb nur einmal auf dem Server installiert – für alle Teilnehmer, auch über das VPN. Ohne Eingabe wird die Version des SVWS-Servers genommen.</p>
     <div class="knoepfe">
@@ -165,6 +171,8 @@
       <button data-aktion="lbp_entfernen">Entfernen</button>
     </div>
     <p class="hinweis" id="lbp-stand"></p>
+    </div>
+    <div class="bereich">
     <h3>SchILD3-Client für die Teilnehmer-PCs</h3>
     <p class="hinweis">„Auf den Server laden“ holt die ZIP-Ausgabe der eingetragenen Version von <a href="https://github.com/SVWS-NRW/Schild-NRW-3/releases" target="_blank" rel="noopener">github.com/SVWS-NRW/Schild-NRW-3/releases</a> und speichert sie auf dem Server. Gespeicherte Versionen bleiben erhalten; eine davon ist zur Installation ausgewählt. Verteilt wird danach vom Lehrer-PC mit „SchILD3-Client verteilen.cmd“: Es kopiert die ausgewählte Version in den gemeinsamen SchILD3-Ordner der Teilnehmer-PCs (G:\SchILD-Schulung\SchILD-NRW3, alter Stand wird daneben gesichert). SchILD3 muss dafür auf allen PCs geschlossen sein.</p>
     <div class="knoepfe">
@@ -174,6 +182,7 @@
     </div>
     <p class="hinweis" id="client-stand"></p>
     <table id="client-versionen" class="sicherungen"><tbody></tbody></table>
+    </div>
     <p class="hinweis" id="schutz-info"></p>
   </section>
   </div>
