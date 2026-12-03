@@ -317,6 +317,84 @@ def backups_auswahl_schreiben(gewaehlt):
     return len(alle) - len(aus), aus
 
 
+# ---------------------------------------------------------------- schulung.conf bearbeiten (Reiter Konfiguration)
+KONF_DATEI = os.path.join(SKRIPT_DIR, "schulung.conf")
+KONF_SICHERUNG = os.path.join(SKRIPT_DIR, "conf-sicherungen")
+KONF_MAX = 200000
+KONF_PFLICHT = ("ANZAHL", "ERSTE_ID", "VORLAGE_ID", "NETZ_PREFIX", "SERVER_IP", "MARKER", "MARIADB_ROOT_PASSWORT")
+KONF_ZAHLEN = ("ANZAHL", "ERSTE_ID", "VORLAGE_ID", "TN_IP_BASIS", "VORLAGE_IP_ENDE", "ADMIN_PORT", "RAM_MB")
+ZEILE_RE = re.compile(r"\s*(#.*)?|\s*[A-Z_][A-Z0-9_]*=.*")
+
+
+def konf_sicherungen():
+    try:
+        return sorted((n for n in os.listdir(KONF_SICHERUNG) if re.fullmatch(r"schulung\.conf\.\d{8}-\d{6}", n)), reverse=True)
+    except OSError:
+        return []
+
+
+def konf_pruefen(text):
+    """Fehlertext oder None. Nur Zuweisungen KEY=... und Kommentare, Bash-Syntax ok, Pflichtwerte vorhanden."""
+    if len(text.encode("utf-8")) > KONF_MAX:
+        return "Datei zu gross."
+    for i, zeile in enumerate(text.split("\n"), 1):
+        if not ZEILE_RE.fullmatch(zeile):
+            return f"Zeile {i}: Erlaubt sind nur Kommentare (#) und Zuweisungen NAME=Wert: {zeile[:60]}"
+    import tempfile
+    if TESTMODUS and os.name == "nt":      # Test am Windows-PC: dort gibt es kein bash
+        return konf_werte_pruefen(text)
+    with tempfile.NamedTemporaryFile("w", suffix=".conf", delete=False, encoding="utf-8") as f:
+        f.write(text)
+        tmp = f.name
+    try:
+        r = subprocess.run(["bash", "-n", tmp], capture_output=True, text=True, timeout=10)
+        if r.returncode != 0:
+            return "Bash meldet einen Fehler (z. B. fehlendes Anfuehrungszeichen): " + r.stderr.replace(tmp, "schulung.conf").strip()[:300]
+    except (OSError, subprocess.SubprocessError) as e:
+        return f"Pruefung mit bash nicht moeglich: {e}"
+    finally:
+        os.remove(tmp)
+    return konf_werte_pruefen(text)
+
+
+def konf_werte_pruefen(text):
+    werte = {}
+    for zeile in text.split("\n"):
+        m = re.match(r'^\s*([A-Z_][A-Z0-9_]*)=("([^"]*)"|(\S*))', zeile)
+        if m:
+            werte[m.group(1)] = m.group(3) if m.group(3) is not None else m.group(4)
+    fehlt = [k for k in KONF_PFLICHT if not werte.get(k)]
+    if fehlt:
+        return "Es fehlen Werte: " + ", ".join(fehlt)
+    for k in KONF_ZAHLEN:
+        if k in werte and werte[k] != "" and not werte[k].isdigit():
+            return f"{k} muss eine Zahl sein (jetzt: {werte[k]})."
+    if not 1 <= int(werte["ANZAHL"]) <= 20:
+        return "ANZAHL muss zwischen 1 und 20 liegen."
+    platzhalter = [k for k, v in werte.items() if "@@" in v]
+    if platzhalter:
+        return "Noch Platzhalter @@...@@ bei: " + ", ".join(platzhalter)
+    return None
+
+
+def konf_schreiben(text):
+    os.makedirs(KONF_SICHERUNG, mode=0o700, exist_ok=True)
+    stempel = time.strftime("%Y%m%d-%H%M%S")
+    alt = open(KONF_DATEI, encoding="utf-8").read()
+    with open(os.path.join(KONF_SICHERUNG, f"schulung.conf.{stempel}"), "w", encoding="utf-8", newline="\n") as f:
+        f.write(alt)
+    os.chmod(os.path.join(KONF_SICHERUNG, f"schulung.conf.{stempel}"), 0o600)
+    for n in konf_sicherungen()[30:]:          # die 30 neuesten behalten
+        os.remove(os.path.join(KONF_SICHERUNG, n))
+    tmp = KONF_DATEI + ".neu"
+    with open(tmp, "w", encoding="utf-8", newline="\n") as f:
+        f.write(text)
+    os.chmod(tmp, 0o600)
+    os.replace(tmp, KONF_DATEI)
+    geaendert = sorted(k for k in set(re.findall(r"(?m)^\s*([A-Z_][A-Z0-9_]*)=(.*)$", alt)) ^ set(re.findall(r"(?m)^\s*([A-Z_][A-Z0-9_]*)=(.*)$", text)))
+    return sorted({k for k, _ in geaendert})
+
+
 def vd_stand():
     pfad = os.path.join(SKRIPT_DIR, "verbindungsdateien", "verbindungsdateien.zip")
     return time.strftime("%d.%m.%Y %H:%M", time.localtime(os.path.getmtime(pfad))) if os.path.exists(pfad) else None
@@ -847,7 +925,7 @@ class Handler(BaseHTTPRequestHandler):
 
     def json_body(self):
         laenge = int(self.headers.get("Content-Length") or 0)
-        if laenge > 100000:   # Terminliste: bis 1000 Tage
+        if laenge > (2 * KONF_MAX + 1000 if self.path == "/api/konfig" else 100000):   # Terminliste: bis 1000 Tage
             raise ValueError("zu gross")
         return json.loads(self.rfile.read(laenge) or b"{}")
 
@@ -884,6 +962,15 @@ class Handler(BaseHTTPRequestHandler):
             return self.senden(200, r) if r else self.senden(404, {"fehler": "unbekannter Auftrag"})
         if pfad.path == "/api/pc-zuordnung":
             return self.senden(200, dict(pc_zuordnung_lesen(), ich_ip=self.client_ip(), anzahl=conf()["anzahl"]))
+        if pfad.path == "/api/konfig":
+            name = urllib.parse.parse_qs(pfad.query).get("sicherung", [""])[0]
+            if name:
+                if name not in konf_sicherungen():
+                    return self.senden(404, {"fehler": "unbekannte Sicherung"})
+                return self.senden(200, {"text": open(os.path.join(KONF_SICHERUNG, name), encoding="utf-8").read(), "sicherung": name})
+            st = os.stat(KONF_DATEI)
+            return self.senden(200, {"text": open(KONF_DATEI, encoding="utf-8").read(), "sicherungen": konf_sicherungen(),
+                                     "stand": time.strftime("%d.%m.%Y %H:%M:%S", time.localtime(st.st_mtime)), "mtime": st.st_mtime})
         if pfad.path == "/api/termine":
             d = doku_lesen()
             return self.senden(200, dict(d, heute=time.strftime("%Y-%m-%d"), heute_art=doku_heute(d),
@@ -1053,6 +1140,28 @@ class Handler(BaseHTTPRequestHandler):
                 return self.senden(500, {"fehler": f"Konnte nicht speichern: {e}"})
             audit(f"BACKUP-AUSWAHL {s['benutzer']} {n} ausgewaehlt, abgewaehlt: {', '.join(aus) or '-'}")
             return self.senden(200, {"backups": backups_stand()})
+        if pfad == "/api/konfig":
+            text = body.get("text")
+            if not isinstance(text, str):
+                return self.senden(400, {"fehler": "ungueltige Anfrage"})
+            text = text.replace("\r\n", "\n").replace("\r", "\n")
+            if not text.endswith("\n"):
+                text += "\n"
+            if body.get("mtime") is not None and abs(float(body.get("mtime")) - os.stat(KONF_DATEI).st_mtime) > 0.001:
+                return self.senden(409, {"fehler": "schulung.conf wurde inzwischen auf dem Server geaendert (z. B. von einem Skript). Neu laden und Aenderung wiederholen."})
+            fehler = konf_pruefen(text)
+            if fehler:
+                return self.senden(400, {"fehler": fehler})
+            if AUFTRAEGE.laufend:
+                return self.senden(409, {"fehler": f"Es laeuft schon ein Auftrag ({AUFTRAEGE.laufend['titel']}). Bitte warten."})
+            try:
+                geaendert = konf_schreiben(text)
+            except OSError as e:
+                return self.senden(500, {"fehler": f"Konnte nicht speichern: {e}"})
+            audit(f"KONFIG {s['benutzer']} schulung.conf gespeichert, geaendert: {', '.join(geaendert) or '-'}")
+            st = os.stat(KONF_DATEI)
+            return self.senden(200, {"geaendert": geaendert, "sicherungen": konf_sicherungen(), "mtime": st.st_mtime,
+                                     "stand": time.strftime("%d.%m.%Y %H:%M:%S", time.localtime(st.st_mtime))})
         if pfad == "/api/backup-loeschen":
             name = body.get("datei")
             if name not in {x["datei"] for x in backups_stand()}:

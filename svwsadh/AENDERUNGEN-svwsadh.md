@@ -153,3 +153,7 @@ Reiter „Vorlage“ hat die Tabelle „Datenbanken für die Vorlage (sqlite-Bac
 - `install.sh` startet eine laufende Admin-Oberfläche nach dem Kopieren selbst neu (vorher von Hand `systemctl restart svws-admin`).
 - Reiter „Termine“: „+ Neuer Termin“ und „Bearbeiten“ je Termin (Fortbildung, von/bis, ohne Sa/So, Moderation aus der Liste im Reiter „Moderation“, „Termin löschen“). Die Moderation je Tag steht in `doku-termine.json` unter `moderation`. An diesen Tagen zeigt `/moderation.json` (Hauptseite und /tln/n) die Personen des Termins, sonst die im Reiter „Moderation“ aktiven; der Admin-Dienst aktualisiert die Datei alle 20 s (Tageswechsel).
 - Reiter „Vorlage“: Rahmen der Modul-Tabelle je Zeile geschlossen (wie bei den anderen Tabellen).
+
+## 03.12.2026: Reiter „Konfiguration“ (schulung.conf bearbeiten)
+
+Neuer Reiter „Konfiguration“ mit der ganzen `schulung.conf` als Text. „Prüfen und speichern“: nur Kommentare und `NAME=Wert`-Zeilen, `bash -n`, Pflichtwerte (ANZAHL, ERSTE_ID, VORLAGE_ID, NETZ_PREFIX, SERVER_IP, MARKER, MARIADB_ROOT_PASSWORT), Zahlenwerte, ANZAHL 1–20, keine `@@`-Platzhalter, nicht während eines Auftrags, Schutz gegen gleichzeitige Änderung (Zeitstempel). Vorher wird die alte Fassung nach `conf-sicherungen/schulung.conf.<Datum>` gesichert (30 neueste), frühere Fassungen lassen sich oben rechts laden. `admin/nginx-hochladen.sh` ergänzt dafür `location = /api/konfig` (512 KB).

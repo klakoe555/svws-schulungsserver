@@ -37,6 +37,7 @@
     <button role="tab" data-reiter="startseiten">Startseiten</button>
     <button role="tab" data-reiter="termine">Termine</button>
     <button role="tab" data-reiter="moderation">Moderation</button>
+    <button role="tab" data-reiter="konfig">Konfiguration</button>
     <button role="tab" data-reiter="vpn">VPN</button>
   </nav>
 
@@ -288,6 +289,23 @@
     </table>
     <p id="mod-vorschau" class="doku-heute"></p>
     <div class="knoepfe"><button id="mod-speichern" class="haupt">Speichern</button> <span class="hinweis" id="mod-stand"></span></div>
+  </section>
+  </div>
+
+  <div class="reiter-inhalt" data-inhalt="konfig" role="tabpanel">
+  <section class="karte">
+    <div class="titelzeile">
+      <h2>schulung.conf</h2>
+      <select id="konf-sicherung" aria-label="frühere Fassung laden"></select>
+    </div>
+    <p class="hinweis">Die zentrale Einstellungsdatei der Schulungsskripte (liegt neben den Skripten). Erlaubt sind Kommentarzeilen mit # und Zuweisungen <span class="mono">NAME=Wert</span> (Werte mit Leerzeichen in Anführungszeichen). Vor dem Speichern wird die Datei geprüft und die alte Fassung gesichert (die 30 neuesten bleiben, oben rechts wieder ladbar). Die Datei enthält Passwörter – nicht abfotografieren oder weitergeben.</p>
+    <textarea id="konf-text" spellcheck="false" wrap="off" aria-label="Inhalt von schulung.conf"></textarea>
+    <div class="knoepfe">
+      <button id="konf-speichern" class="haupt">Prüfen und speichern</button>
+      <button id="konf-neu" class="leise">Verwerfen / neu laden</button>
+      <span class="hinweis" id="konf-stand"></span>
+    </div>
+    <p class="hinweis">Wann eine Änderung wirkt: die meisten Werte beim nächsten Aufruf der Skripte (z. B. Teilnehmer anlegen, Vorlage bauen). Neue Anzahl oder Adressen auf den Startseiten: Reiter „Startseiten“ → „Startseite neu erzeugen“. <span class="mono">ADMIN_PORT</span>, <span class="mono">ADMIN_NETZ</span>, <span class="mono">ADMIN_BENUTZER</span>: erst nach <span class="mono">bash admin/admin-installieren.sh</span> auf dem Server. Vorhandene Container ändern sich nicht von selbst.</p>
   </section>
   </div>
 
