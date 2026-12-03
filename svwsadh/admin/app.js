@@ -4,7 +4,7 @@ const $ = (s) => document.querySelector(s);
 let ICH = null, STATUS = null, auswahl = new Set();
 // Versionsnummer links in der Kopfleiste (auch vor der Anmeldung); schreibt install.sh bei jeder Aktualisierung
 fetch("/api/version").then((r) => (r.ok ? r.json() : {})).then((b) => {
-  const v = document.getElementById("version");
+  const v = document.getElementById("app-version");
   v.textContent = b.version && b.version !== "?" ? `Version ${b.version}` : "";
   v.title = b.nr ? `Build ${b.nr} (Stand ${b.sha || "?"} vom ${(b.datum || "?").split("-").reverse().join(".")}), Variante ${b.variante || "?"}, installiert ${b.installiert || "?"}` : "";
 }).catch(() => {});
