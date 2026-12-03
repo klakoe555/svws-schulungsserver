@@ -702,7 +702,12 @@ class Auftraege:
                 self.liste = json.load(open(idx, encoding="utf-8"))[-100:]
                 for a in self.liste:
                     if a.get("ende") is None:
-                        a["ende"], a["rc"] = a["start"], -1
+                        # Laeuft das Skript nach einem Neustart der Admin-Oberflaeche noch? Dann weiter verfolgen.
+                        if self.laufend is None and prozess_laeuft(a.get("pid"), a.get("pid_start")):
+                            self.laufend = a
+                            threading.Thread(target=self._beobachten, args=(a,), daemon=True).start()
+                        else:
+                            a["ende"], a["rc"] = a["start"], -1
             except Exception:
                 self.liste = []
 
@@ -729,6 +734,19 @@ class Auftraege:
         threading.Thread(target=self._lauf, args=(eintrag, args, a.get("stdin")), daemon=True).start()
         return eintrag, None
 
+    def _beobachten(self, eintrag):
+        """Auftrag, dessen Skript einen Neustart der Admin-Oberflaeche ueberlebt hat, bis zum Ende verfolgen."""
+        while prozess_laeuft(eintrag.get("pid"), eintrag.get("pid_start")):
+            time.sleep(2)
+        rc = rc_lesen(eintrag["id"])
+        with open(os.path.join(LOG_DIR, eintrag["id"] + ".log"), "a", encoding="utf-8") as log:
+            log.write(f"\n--- beendet mit Code {rc} ---\n")
+        with self.lock:
+            eintrag["ende"], eintrag["rc"] = time.time(), rc
+            self.laufend = None
+            self.speichern()
+        audit(f"ENDE  {eintrag['id']} rc={rc} (nach Neustart verfolgt)")
+
     def _lauf(self, eintrag, args, stdin_text):
         pfad = os.path.join(LOG_DIR, eintrag["id"] + ".log")
         rc = -1
@@ -737,9 +755,16 @@ class Auftraege:
                 log.write(f"$ {eintrag['befehl']}\n")
                 log.flush()
                 umg = dict(os.environ, LANG="C.UTF-8", LC_ALL="C.UTF-8", TERM="dumb")
-                p = subprocess.Popen(["bash", os.path.join(SKRIPT_DIR, args[0])] + args[1:], cwd=SKRIPT_DIR,
+                # Das Skript schreibt seinen Rueckgabewert zusaetzlich in <id>.rc, damit er auch nach einem
+                # Neustart der Admin-Oberflaeche (das Skript laeuft dann weiter) bekannt ist.
+                umg["SVWS_ADMIN_RC"] = os.path.join(LOG_DIR, eintrag["id"] + ".rc")
+                p = subprocess.Popen(["bash", "-c", 'bash "$@"; rc=$?; echo "$rc" > "$SVWS_ADMIN_RC"; exit "$rc"', "svws-admin",
+                                      os.path.join(SKRIPT_DIR, args[0])] + args[1:], cwd=SKRIPT_DIR,
                                      stdin=subprocess.PIPE if stdin_text else subprocess.DEVNULL,
                                      stdout=log, stderr=subprocess.STDOUT, env=umg, start_new_session=True)
+                with self.lock:
+                    eintrag["pid"], eintrag["pid_start"] = p.pid, prozess_start(p.pid)
+                    self.speichern()
                 if stdin_text:
                     p.stdin.write(stdin_text.encode())
                     p.stdin.close()
@@ -766,6 +791,36 @@ class Auftraege:
         eintrag = next((a for a in self.liste if a["id"] == aid), {})
         return {"text": daten.decode("utf-8", "replace"), "pos": max(0, ab) + len(daten),
                 "fertig": eintrag.get("ende") is not None, "rc": eintrag.get("rc")}
+
+
+def prozess_start(pid):
+    """Startzeitpunkt eines Prozesses (Feld 22 in /proc/<pid>/stat), schuetzt vor wiederverwendeten PIDs."""
+    try:
+        with open(f"/proc/{int(pid)}/stat", encoding="utf-8") as f:
+            return f.read().rsplit(")", 1)[1].split()[19]
+    except Exception:
+        return None
+
+
+def prozess_laeuft(pid, start):
+    if not pid or not start:
+        return False
+    st = prozess_start(pid)
+    if st != start:
+        return False
+    try:
+        with open(f"/proc/{int(pid)}/stat", encoding="utf-8") as f:
+            return f.read().rsplit(")", 1)[1].split()[0] != "Z"
+    except Exception:
+        return False
+
+
+def rc_lesen(aid):
+    try:
+        with open(os.path.join(LOG_DIR, aid + ".rc"), encoding="utf-8") as f:
+            return int(f.read().strip())
+    except Exception:
+        return -1
 
 
 def audit(text):
