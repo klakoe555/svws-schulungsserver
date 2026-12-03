@@ -238,8 +238,27 @@ tn_anlegen() {
       --onboot 1 --hookscript "$SNIPPET_STORAGE:snippets/svws-tn-hook.sh" >/dev/null
   fi
   pct start "$id"
+  root_passwoerter_setzen "$id" || log "WARNUNG: root-Passwoerter in Container $id nicht gesetzt (spaeter: ./passwoerter-setzen.sh $n)"
   konferenz_sicherstellen "$id"
   wenom_sicherstellen "$id"
+}
+
+# --- root-Passwoerter (CT_ROOT_PASSWORT, MARIADB_ROOT_PASSWORT) im laufenden Container $1 setzen ----
+# MariaDB-root wird mit dem neuen, dem bisherigen (MARIADB_ROOT_PASSWORT_ALT) oder per unix_socket angemeldet.
+# root@localhost bekommt zusaetzlich unix_socket, damit spaetere Aenderungen ohne altes Passwort gehen.
+root_passwoerter_setzen() {
+  local id=$1 i=0 pw ok="" sql
+  case "$CT_ROOT_PASSWORT$MARIADB_ROOT_PASSWORT" in *"'"*|*'"'*|*'\'*|*'$'*|*'`'*) fehler "Passwoerter in schulung.conf ohne ' \" \\ \$ \` eintragen.";; esac
+  printf 'root:%s\n' "$CT_ROOT_PASSWORT" | pct exec "$id" -- chpasswd
+  until gast "$id" "systemctl is-active --quiet mariadb"; do (( i += 2 )); (( i > 60 )) && return 1; sleep 2; done
+  for pw in "" "$MARIADB_ROOT_PASSWORT" "${MARIADB_ROOT_PASSWORT_ALT:-}"; do
+    if [ -z "$pw" ]; then gast "$id" "mariadb -uroot -e 'SELECT 1'" >/dev/null 2>&1 && { ok="sock"; break; }
+    else gast "$id" "mariadb -uroot -p'$pw' -e 'SELECT 1'" >/dev/null 2>&1 && { ok="$pw"; break; }; fi
+  done
+  [ -n "$ok" ] || { log "Container $id: MariaDB-root laesst sich weder mit dem neuen noch mit MARIADB_ROOT_PASSWORT_ALT anmelden."; return 1; }
+  sql="ALTER USER 'root'@'localhost' IDENTIFIED VIA mysql_native_password USING PASSWORD('$MARIADB_ROOT_PASSWORT') OR unix_socket; CREATE USER IF NOT EXISTS 'root'@'%' IDENTIFIED BY '$MARIADB_ROOT_PASSWORT'; ALTER USER 'root'@'%' IDENTIFIED BY '$MARIADB_ROOT_PASSWORT'; GRANT ALL PRIVILEGES ON *.* TO 'root'@'%' WITH GRANT OPTION; FLUSH PRIVILEGES;"
+  if [ "$ok" = sock ]; then gast "$id" "mariadb -uroot -e \"$sql\""; else gast "$id" "mariadb -uroot -p'$ok' -e \"$sql\""; fi
+  log "Container $id: root-Passwoerter gesetzt (Linux und MariaDB)."
 }
 
 # --- Konferenzuebersicht (SVWS-Conference) ---------------------------------

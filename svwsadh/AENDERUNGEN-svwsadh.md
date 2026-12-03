@@ -153,3 +153,7 @@ Reiter „Vorlage“ hat die Tabelle „Datenbanken für die Vorlage (sqlite-Bac
 - `install.sh` startet eine laufende Admin-Oberfläche nach dem Kopieren selbst neu (vorher von Hand `systemctl restart svws-admin`).
 - Reiter „Termine“: „+ Neuer Termin“ und „Bearbeiten“ je Termin (Fortbildung, von/bis, ohne Sa/So, Moderation aus der Liste im Reiter „Moderation“, „Termin löschen“). Die Moderation je Tag steht in `doku-termine.json` unter `moderation`. An diesen Tagen zeigt `/moderation.json` (Hauptseite und /tln/n) die Personen des Termins, sonst die im Reiter „Moderation“ aktiven; der Admin-Dienst aktualisiert die Datei alle 20 s (Tageswechsel).
 - Reiter „Vorlage“: Rahmen der Modul-Tabelle je Zeile geschlossen (wie bei den anderen Tabellen).
+
+## 03.12.2026: root-Passwörter der Container aus schulung.conf setzen
+
+`lib.sh` `root_passwoerter_setzen`: setzt `CT_ROOT_PASSWORT` (Linux-root, chpasswd) und `MARIADB_ROOT_PASSWORT` (MariaDB root@localhost zusätzlich mit unix_socket, root@%) im laufenden Container; wird beim Anlegen jedes Teilnehmers aufgerufen. Neues Skript `passwoerter-setzen.sh <n...|alle>` und Knopf „root-Passwörter setzen“ im Reiter „Container“. Neuer optionaler Eintrag `MARIADB_ROOT_PASSWORT_ALT` (bisheriges Passwort der Vorlage/Container für die Umstellung). Vorlage: root@localhost bekommt beim Bau zusätzlich unix_socket. Im öffentlichen Repository bleiben die Passwörter Platzhalter; ein einfaches Passwort wird nur in der `schulung.conf` auf dem Server eingetragen.

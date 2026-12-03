@@ -649,6 +649,7 @@ AKTIONEN = {
     "tn_stop":         {"titel": "Stoppen",            "cmd": ["teilnehmer-steuern.sh", "stop"],     "tn": True},
     "tn_neustart":     {"titel": "Neu starten",        "cmd": ["teilnehmer-steuern.sh", "neustart"], "tn": True},
     "tn_log":          {"titel": "SVWS-Protokoll",     "cmd": ["teilnehmer-steuern.sh", "log"],      "tn": True},
+    "tn_passwoerter":  {"titel": "root-Passwoerter setzen", "cmd": ["passwoerter-setzen.sh"],         "tn": True},
     "tn_anlegen":      {"titel": "Anlegen",            "cmd": ["teilnehmer-erstellen.sh"],           "tn": True},
     "tn_zuruecksetzen": {"titel": "Zuruecksetzen",     "cmd": ["zuruecksetzen.sh"], "nach": ["-y"],  "tn": True, "bestaetigung": "ja"},
     "tn_loeschen":     {"titel": "Loeschen",           "cmd": ["teilnehmer-steuern.sh", "loeschen"], "nach": ["-y"], "tn": True, "bestaetigung": "ja"},

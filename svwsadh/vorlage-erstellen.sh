@@ -113,7 +113,7 @@ chown -R svws:svws /etc/app/svws/conf
 # MariaDB: Einstellungen der Schulung, root auch aus dem Netz (nur Schulung!)
 mkdir -p /etc/mysql/mariadb.conf.d
 cp /root/svws-install/90-schulung.cnf /etc/mysql/mariadb.conf.d/90-schulung.cnf
-mariadb -uroot -p'${MARIADB_ROOT_PASSWORT}' -e "CREATE USER IF NOT EXISTS 'root'@'%' IDENTIFIED BY '${MARIADB_ROOT_PASSWORT}'; GRANT ALL PRIVILEGES ON *.* TO 'root'@'%' WITH GRANT OPTION; FLUSH PRIVILEGES;"
+mariadb -uroot -p'${MARIADB_ROOT_PASSWORT}' -e "CREATE USER IF NOT EXISTS 'root'@'%' IDENTIFIED BY '${MARIADB_ROOT_PASSWORT}'; GRANT ALL PRIVILEGES ON *.* TO 'root'@'%' WITH GRANT OPTION; ALTER USER 'root'@'localhost' IDENTIFIED VIA mysql_native_password USING PASSWORD('${MARIADB_ROOT_PASSWORT}') OR unix_socket; FLUSH PRIVILEGES;"
 systemctl restart mariadb
 systemctl restart svws
 EOF
