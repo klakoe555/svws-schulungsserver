@@ -170,7 +170,3 @@ button.schalter.an:hover:not(:disabled) { color: #fff; filter: brightness(1.1); 
 .termin-editor .zeile { display: flex; flex-wrap: wrap; gap: .8rem; align-items: center; margin: .3rem 0; }
 .termin-editor .mods { display: flex; flex-wrap: wrap; gap: .3rem 1rem; }
 .termin-editor .mods label { white-space: nowrap; }
-/* schulung.conf bearbeiten */
-#konf-text { width: 100%; box-sizing: border-box; min-height: 34rem; font-family: Consolas, "Cascadia Mono", monospace; font-size: .84rem;
-  line-height: 1.45; padding: .6rem .7rem; border: 2px solid #9fb3c8; border-radius: 10px; resize: vertical; tab-size: 4; }
-#konf-text:focus { outline: none; border-color: var(--akzent); }

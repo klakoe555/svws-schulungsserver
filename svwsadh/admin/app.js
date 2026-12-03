@@ -68,7 +68,7 @@ function el(tag, attrs, ...kinder) {
 }
 
 // ---------------------------------------------------------------- Karteireiter (Container, Vorlage, Server, Startseiten)
-const REITER = ["container", "vorlage", "server", "startseiten", "termine", "moderation", "vpn", "konfig"];
+const REITER = ["container", "vorlage", "server", "startseiten", "termine", "moderation", "vpn"];
 function zeigeReiter(name) {
   if (!REITER.includes(name)) name = "container";
   document.querySelectorAll("[data-reiter]").forEach((b) => b.setAttribute("aria-selected", String(b.dataset.reiter === name)));
@@ -96,7 +96,6 @@ async function start() {
   await ladePc();
   await ladeTermine();
   await ladeModeration();
-  await ladeKonfig();
   await ladeAuftraege(true);
   clearInterval(statusTimer);
   statusTimer = setInterval(ladeStatus, 15000);
@@ -719,7 +718,7 @@ async function speichereTermine() {
   } catch (e) { dokuGeaendert = true; zeichneTermine(); meldung(e.message, true); }
 }
 document.querySelectorAll(".doku-speichern").forEach((b) => b.addEventListener("click", speichereTermine));
-window.addEventListener("beforeunload", (ev) => { if (dokuGeaendert || modGeaendert || konfGeaendert) { ev.preventDefault(); ev.returnValue = ""; } });
+window.addEventListener("beforeunload", (ev) => { if (dokuGeaendert || modGeaendert) { ev.preventDefault(); ev.returnValue = ""; } });
 
 // ---------------------------------------------------------------- Moderation: Namen und E-Mail auf den Startseiten
 let MOD = [], modGeaendert = false;
@@ -792,50 +791,6 @@ async function speichereModeration(felderSchonGelesen) {
   } catch (e) { meldung(e.message, true); await ladeModeration(); }
 }
 $("#mod-speichern").addEventListener("click", () => speichereModeration());
-
-// ---------------------------------------------------------------- schulung.conf bearbeiten
-let KONF = null, konfGeaendert = false;
-function zeigeKonfStand(text, fehler) {
-  const s = $("#konf-stand");
-  s.textContent = text || (konfGeaendert ? "Nicht gespeichert." : (KONF ? `Stand auf dem Server: ${KONF.stand}` : ""));
-  s.classList.toggle("fehler-text", !!fehler || (!text && konfGeaendert));
-}
-async function ladeKonfig(frisch) {
-  if (konfGeaendert && !frisch) return;
-  try { KONF = await api("/api/konfig"); } catch (e) { return zeigeKonfStand(e.message, true); }
-  $("#konf-text").value = KONF.text; konfGeaendert = false;
-  const s = $("#konf-sicherung");
-  s.replaceChildren(el("option", { value: "", text: KONF.sicherungen.length ? "Frühere Fassung laden …" : "Noch keine früheren Fassungen" }),
-    ...KONF.sicherungen.map((n) => { const m = n.match(/(\d{4})(\d\d)(\d\d)-(\d\d)(\d\d)(\d\d)$/);
-      return el("option", { value: n, text: m ? `vor dem Speichern am ${m[3]}.${m[2]}.${m[1]} ${m[4]}:${m[5]}:${m[6]}` : n }); }));
-  zeigeKonfStand();
-}
-$("#konf-text").addEventListener("input", () => { konfGeaendert = true; zeigeKonfStand(); });
-$("#konf-neu").addEventListener("click", async () => {
-  if (konfGeaendert && !await frage("Änderungen verwerfen?", "Die nicht gespeicherten Änderungen gehen verloren; die Datei wird vom Server neu geladen.")) return;
-  await ladeKonfig(true);
-});
-$("#konf-sicherung").addEventListener("change", async (e) => {
-  const n = e.target.value; if (!n) return;
-  e.target.value = "";
-  if (konfGeaendert && !await frage("Änderungen verwerfen?", "Die nicht gespeicherten Änderungen gehen verloren.")) return;
-  try {
-    const r = await api(`/api/konfig?sicherung=${encodeURIComponent(n)}`);
-    $("#konf-text").value = r.text; konfGeaendert = true;
-    zeigeKonfStand("Frühere Fassung geladen – zum Übernehmen „Prüfen und speichern“.", false);
-  } catch (err) { meldung(err.message, true); }
-});
-$("#konf-speichern").addEventListener("click", async () => {
-  if (!KONF) return;
-  if (!await frage("schulung.conf speichern?", "Die Datei wird geprüft und gespeichert; die bisherige Fassung wird gesichert. Die Skripte verwenden ab sofort die neuen Werte.")) return;
-  try {
-    const r = await api("/api/konfig", { text: $("#konf-text").value, mtime: KONF.mtime });
-    KONF.mtime = r.mtime; konfGeaendert = false;
-    await ladeKonfig(true);
-    meldung(r.geaendert.length ? `Gespeichert. Geändert: ${r.geaendert.join(", ")}` : "Gespeichert (keine Werte geändert).");
-    ladeStatus();
-  } catch (e) { zeigeKonfStand(e.message, true); meldung(e.message, true); }
-});
 
 // ---------------------------------------------------------------- Aktionen
 function frage(titel, text, wort) {
