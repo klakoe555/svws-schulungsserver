@@ -109,13 +109,21 @@
     </table>
     <h3 title="Dateien im Ordner backups neben den Skripten. Angehakte Backups werden beim nächsten „Vorlage aktualisieren“ bzw. „sqlite-Backups importieren“ als Datenbank in die Vorlage übernommen. Neue Dateien sind automatisch angehakt. Die Teilnehmer-Container bekommen die Datenbanken erst über eine neu gebaute Vorlage.">Datenbanken für die Vorlage (sqlite-Backups)</h3>
     <table id="backup-tabelle" class="sicherungen">
-      <thead><tr><th><input type="checkbox" id="backup-alle" aria-label="alle Backups auswählen"></th><th>Datei</th><th>Schema</th><th>Größe</th><th>Stand</th></tr></thead>
+      <thead><tr><th><input type="checkbox" id="backup-alle" aria-label="alle Backups auswählen"></th><th>Datei</th><th>Schema</th><th>Größe</th><th>Stand</th><th></th></tr></thead>
       <tbody></tbody>
     </table>
     <div class="knoepfe">
       <button id="backup-speichern">Auswahl speichern</button>
       <span class="hinweis" id="backup-stand"></span>
     </div>
+    <div class="hochladen" id="backup-ablage">
+      <span>Neue Backups hochladen (SVWS-Backup <span class="mono">*.sqlite</span>, bis 1 GB):</span>
+      <input type="file" id="backup-datei" accept=".sqlite" multiple aria-label="sqlite-Backups auswählen">
+      <span class="hinweis">oder Dateien hierher ziehen</span>
+      <progress id="backup-fortschritt" max="100" value="0" hidden></progress>
+      <span class="hinweis" id="backup-hochladen-stand"></span>
+    </div>
+    <p class="hinweis">Der Schema-Name entsteht aus dem Dateinamen ohne Datum am Ende (z. B. <span class="mono">gs_lindenhof_20261118_1934.sqlite</span> → <span class="mono">gs_lindenhof</span>). Neue und gelöschte Backups wirken erst beim nächsten Bau der Vorlage; die vorhandene Vorlage und die Teilnehmer bleiben unverändert.</p>
     <h3>Sicherungen der Vorlage</h3>
     <div class="knoepfe"><button data-aktion="vorlage_sichern">Vorlage jetzt sichern</button></div>
     <table id="sicherungen" class="sicherungen"><tbody></tbody></table>
@@ -232,7 +240,12 @@
       <table class="kal" id="kal-1"></table>
       <table class="kal" id="kal-2"></table>
     </div>
-    <h3>Nächste Termine</h3>
+    <div class="titelzeile">
+      <h3>Nächste Termine</h3>
+      <button id="termin-neu" class="leise">+ Neuer Termin</button>
+    </div>
+    <p class="hinweis">„Bearbeiten“ ändert Fortbildung, Zeitraum und Moderation eines Termins. Die eingetragenen Moderatorinnen und Moderatoren erscheinen an diesen Tagen auf der Hauptseite und auf /tln/n; ohne Eintrag gelten die im Reiter „Moderation“ aktiven.</p>
+    <div id="termin-editor" class="termin-editor" hidden></div>
     <div id="kal-liste" class="kal-liste"></div>
     <div class="knoepfe"><button class="haupt doku-speichern">Speichern</button> <span class="hinweis doku-stand"></span></div>
   </section>
@@ -268,7 +281,7 @@
   <div class="reiter-inhalt" data-inhalt="moderation" role="tabpanel">
   <section class="karte">
     <h2>Moderation</h2>
-    <p class="hinweis">Bis zu 10 Moderatorinnen und Moderatoren mit Name und E-Mail-Adresse. Wer <b>aktiv</b> ist, erscheint auf der Hauptseite im Bereich „Moderation“ und auf allen persönlichen Startseiten /tln/n (nach spätestens 30 Sekunden). Die Startseiten zeigen die Namen in der Reihenfolge der Liste; mit ▲ ▼ verschieben. Ein Klick auf „aktiv“ oder ▲ ▼ speichert sofort; Namen und Adressen mit „Speichern“ sichern.</p>
+    <p class="hinweis">Bis zu 10 Moderatorinnen und Moderatoren mit Name und E-Mail-Adresse. Wer <b>aktiv</b> ist, erscheint auf der Hauptseite im Bereich „Moderation“ und auf allen persönlichen Startseiten /tln/n (nach spätestens 30 Sekunden). Die Startseiten zeigen die Namen in der Reihenfolge der Liste; mit ▲ ▼ verschieben. Ein Klick auf „aktiv“ oder ▲ ▼ speichert sofort; Namen und Adressen mit „Speichern“ sichern. An Tagen, für die im Reiter „Termine“ eine Moderation eingetragen ist, erscheinen stattdessen diese Personen.</p>
     <table id="mod-tabelle" class="mod-tabelle">
       <thead><tr><th>Nr.</th><th>Name</th><th>E-Mail-Adresse</th><th>aktiv</th><th>Reihenfolge</th><th></th></tr></thead>
       <tbody></tbody>

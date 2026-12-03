@@ -146,3 +146,10 @@ Nachtrag: Startseite /tln/n nennt für den SVWS-Admin-Client jetzt den Datenbank
 ## 03.12.2026: Datenbanken für die Vorlage auswählen
 
 Reiter „Vorlage“ hat die Tabelle „Datenbanken für die Vorlage (sqlite-Backups)“: alle `.sqlite`-Dateien in `backups/` mit Schema-Name, Größe und Stand, je ein Haken, Knopf „Auswahl speichern“. Abgewählte Dateien stehen in `backups/nicht-importieren.txt` (bleibt bei `install.sh` erhalten, neue Dateien sind automatisch ausgewählt). `backups-importieren.sh` überspringt sie und damit auch „Vorlage aktualisieren“. Warnung, wenn zwei angehakte Dateien denselben Schema-Namen ergeben. Neue API `POST /api/backups` (nur vorhandene Dateinamen, mindestens eine Datei, nicht während eines Auftrags).
+
+## 03.12.2026: Backups hochladen/löschen, Termine bearbeiten mit Moderation
+
+- Reiter „Vorlage“: sqlite-Backups hochladen (Dateiauswahl oder Ziehen, bis 1 GB, Prüfung auf SQLite-Kopf, Rückfrage beim Ersetzen) und je Zeile „Löschen“. Gelöschte Namen stehen in `backups/geloescht.txt`, `install.sh` kopiert sie nicht wieder hinein. Neuer nginx-Abschnitt `location = /api/backup-hochladen` mit großem Upload-Limit (`admin/nginx-hochladen.sh`, wird von `admin-installieren.sh` und `install.sh` aufgerufen; sonst bleibt das 16k-Limit).
+- `install.sh` startet eine laufende Admin-Oberfläche nach dem Kopieren selbst neu (vorher von Hand `systemctl restart svws-admin`).
+- Reiter „Termine“: „+ Neuer Termin“ und „Bearbeiten“ je Termin (Fortbildung, von/bis, ohne Sa/So, Moderation aus der Liste im Reiter „Moderation“, „Termin löschen“). Die Moderation je Tag steht in `doku-termine.json` unter `moderation`. An diesen Tagen zeigt `/moderation.json` (Hauptseite und /tln/n) die Personen des Termins, sonst die im Reiter „Moderation“ aktiven; der Admin-Dienst aktualisiert die Datei alle 20 s (Tageswechsel).
+- Reiter „Vorlage“: Rahmen der Modul-Tabelle je Zeile geschlossen (wie bei den anderen Tabellen).

@@ -148,9 +148,8 @@ button.schalter.an:hover:not(:disabled) { color: #fff; filter: brightness(1.1); 
 .mod-tabelle button.pfeil:disabled { opacity: .3; }
 
 /* Module der Vorlage als Tabelle */
-.modul-tabelle { border-collapse: collapse; width: 100%; margin: .4rem 0 .8rem; }
-.modul-tabelle th { text-align: left; font-size: .85rem; color: var(--grau); padding: .3rem .5rem; border-bottom: 1px solid #e3e8ef; }
-.modul-tabelle td { padding: .35rem .5rem; border-bottom: 1px solid #e3e8ef; vertical-align: middle; }
+.modul-tabelle { border-collapse: separate; border-spacing: 0 6px; width: 100%; margin: .4rem 0 .8rem; }
+.modul-tabelle td { padding: .35rem .5rem; vertical-align: middle; }  /* Rahmen je Zeile wie bei den anderen Tabellen */
 .modul-tabelle td.modul-name { font-weight: 600; white-space: nowrap; }
 .modul-tabelle td.aktionen { white-space: nowrap; }
 .modul-tabelle .marke { display: inline-block; width: .8rem; height: .8rem; border-radius: 50%; margin-right: .5rem; vertical-align: -1px; background: var(--grau); }
@@ -158,3 +157,16 @@ button.schalter.an:hover:not(:disabled) { color: #fff; filter: brightness(1.1); 
 .modul-tabelle .marke.aus { background: var(--rot); }
 .vpn-tn { display: flex; flex-wrap: wrap; gap: .3rem; width: 100%; }
 .version { font-size: .62em; font-weight: 400; opacity: .85; margin-left: .6em; white-space: nowrap; }
+
+/* sqlite-Backups: Hochladen */
+.hochladen { display: flex; flex-wrap: wrap; gap: .5rem; align-items: center; margin: .4rem 0; padding: .6rem .8rem;
+  border: 2px dashed var(--rand); border-radius: 10px; }
+.hochladen.drueber { border-color: var(--akzent); background: #f3f8fd; }
+.hochladen progress { width: 14rem; }
+/* Termine bearbeiten */
+.kal-block .mod-namen { color: var(--leise); font-size: .85rem; }
+.kal-block button { margin-left: auto; }
+.termin-editor { border: 2px solid var(--akzent); border-radius: 10px; padding: .7rem .9rem; margin: .5rem 0; background: #f8fbfe; }
+.termin-editor .zeile { display: flex; flex-wrap: wrap; gap: .8rem; align-items: center; margin: .3rem 0; }
+.termin-editor .mods { display: flex; flex-wrap: wrap; gap: .3rem 1rem; }
+.termin-editor .mods label { white-space: nowrap; }

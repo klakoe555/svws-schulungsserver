@@ -7,7 +7,7 @@ Es gibt keine freie Befehlseingabe: nur die Aktionen aus AKTIONEN mit geprueften
 Alle Aenderungen laufen ueber die Schulungsskripte, damit die Loeschsperre (MARKER, GESCHUETZTE_IDS) greift.
 Nur Python-Standardbibliothek.
 """
-import datetime, json, os, re, secrets, ssl, subprocess, threading, time, glob, urllib.parse, urllib.request
+import datetime, json, os, re, secrets, shutil, ssl, subprocess, threading, time, glob, urllib.parse, urllib.request
 from concurrent.futures import ThreadPoolExecutor
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
@@ -241,6 +241,9 @@ def sicherungen(vorlage_id):
 
 BACKUP_DIR = os.path.join(SKRIPT_DIR, "backups")
 BACKUP_AUS = os.path.join(BACKUP_DIR, "nicht-importieren.txt")   # abgewaehlte Dateien, je Zeile ein Name
+BACKUP_WEG = os.path.join(BACKUP_DIR, "geloescht.txt")          # geloeschte Dateien: install.sh kopiert sie nicht wieder hinein
+BACKUP_NAME_RE = re.compile(r"[A-Za-z0-9][A-Za-z0-9._-]{0,99}\.sqlite")
+BACKUP_MAX = 1024 * 1048576    # 1 GB je Datei
 
 
 def schema_aus_datei(name):
@@ -250,11 +253,40 @@ def schema_aus_datei(name):
                    for b in s.encode("utf-8"))
 
 
-def backups_abgewaehlt():
+def namensliste_lesen(pfad):
     try:
-        return {z.strip() for z in open(BACKUP_AUS, encoding="utf-8") if z.strip() and not z.startswith("#")}
+        return {z.strip() for z in open(pfad, encoding="utf-8") if z.strip() and not z.startswith("#")}
     except OSError:
         return set()
+
+
+def namensliste_schreiben(pfad, kopf, namen):
+    tmp = pfad + ".neu"
+    with open(tmp, "w", encoding="utf-8", newline="\n") as f:
+        f.write(kopf + "".join(d + "\n" for d in sorted(namen)))
+    os.replace(tmp, pfad)
+
+
+def backups_abgewaehlt():
+    return namensliste_lesen(BACKUP_AUS)
+
+
+def backup_loeschen(name):
+    os.remove(os.path.join(BACKUP_DIR, name))
+    aus = backups_abgewaehlt()
+    if name in aus:
+        aus.discard(name)
+        namensliste_schreiben(BACKUP_AUS, AUS_KOPF, aus)
+    weg = namensliste_lesen(BACKUP_WEG) | {name}
+    namensliste_schreiben(BACKUP_WEG, "# Geloeschte Backups (Admin-Oberflaeche). install.sh kopiert sie nicht erneut in diesen Ordner.\n", weg)
+
+
+def backup_vergessen(name):
+    """Hochgeladene Datei: aus der Liste der geloeschten nehmen."""
+    weg = namensliste_lesen(BACKUP_WEG)
+    if name in weg:
+        weg.discard(name)
+        namensliste_schreiben(BACKUP_WEG, "# Geloeschte Backups (Admin-Oberflaeche). install.sh kopiert sie nicht erneut in diesen Ordner.\n", weg)
 
 
 def backups_stand():
@@ -274,15 +306,14 @@ def backups_stand():
     return liste
 
 
+AUS_KOPF = ("# Diese Backups werden beim Bau der Vorlage NICHT importiert (Admin-Oberflaeche, Reiter Vorlage).\n"
+            "# Neue Dateien im Ordner backups werden automatisch importiert.\n")
+
+
 def backups_auswahl_schreiben(gewaehlt):
     alle = [x["datei"] for x in backups_stand()]
     aus = [d for d in alle if d not in gewaehlt]
-    tmp = BACKUP_AUS + ".neu"
-    with open(tmp, "w", encoding="utf-8", newline="\n") as f:
-        f.write("# Diese Backups werden beim Bau der Vorlage NICHT importiert (Admin-Oberflaeche, Reiter Vorlage).\n")
-        f.write("# Neue Dateien im Ordner backups werden automatisch importiert.\n")
-        f.write("".join(d + "\n" for d in aus))
-    os.replace(tmp, BACKUP_AUS)
+    namensliste_schreiben(BACKUP_AUS, AUS_KOPF, aus)
     return len(alle) - len(aus), aus
 
 
@@ -486,7 +517,8 @@ DOKU_DATEI = os.path.join(SKRIPT_DIR, "doku-termine.json")
 WEBROOT = os.environ.get("SVWS_WEBROOT", "/var/www/schild3")
 DOKU_ARTEN = ("s1", "r1", "r2")
 DOKU_MODI = ("aus", "kalender") + DOKU_ARTEN
-DOKU_STANDARD = {"offiziell": True, "offiziell_url": "https://svws.nrw.de/dokumentation", "eigene": "kalender", "termine": {}}
+DOKU_STANDARD = {"offiziell": True, "offiziell_url": "https://svws.nrw.de/dokumentation", "eigene": "kalender", "termine": {},
+                 "moderation": {}}   # moderation: Tag -> Namen aus der Moderatorenliste (leer = die aktiven aus dem Reiter Moderation)
 
 
 def datum_ok(d):
@@ -506,6 +538,9 @@ def doku_lesen():
             d["eigene"] = roh["eigene"]
         if isinstance(roh.get("termine"), dict):
             d["termine"] = {k: v for k, v in sorted(roh["termine"].items()) if datum_ok(k) and v in DOKU_ARTEN}
+        if isinstance(roh.get("moderation"), dict):
+            d["moderation"] = {k: [str(n)[:80] for n in v][:MOD_ANZAHL] for k, v in sorted(roh["moderation"].items())
+                               if k in d["termine"] and isinstance(v, list) and v}
     except (OSError, ValueError, AttributeError):
         pass
     return d
@@ -563,15 +598,40 @@ def mod_lesen():
         return mod_auffuellen(json.loads(json.dumps(MOD_STANDARD)))
 
 
-def mod_oeffentlich(liste):
+def mod_oeffentlich(liste, doku=None):
+    """Was die Startseiten heute zeigen: beim Termin von heute eingetragene Moderatoren, sonst die aktiven."""
+    doku = doku if doku is not None else doku_lesen()
+    heute = time.strftime("%Y-%m-%d")
+    namen = doku["moderation"].get(heute) if doku["eigene"] != "aus" and heute in doku["termine"] else None
+    if namen:
+        mail = {e["name"]: e["email"] for e in liste if e["name"]}
+        return {"moderatoren": [{"name": n, "email": mail.get(n, "")} for n in namen], "termin": heute}
     return {"moderatoren": [{"name": e["name"], "email": e["email"]} for e in liste if e["aktiv"] and e["name"]]}
+
+
+def mod_veroeffentlichen():
+    """Nur die veroeffentlichte Fassung neu schreiben, wenn sie sich geaendert hat (Termin-Wechsel um Mitternacht)."""
+    if not os.path.isdir(WEBROOT):
+        return False
+    ziel = os.path.join(WEBROOT, "moderation.json")
+    text = json.dumps(mod_oeffentlich(mod_lesen()), ensure_ascii=False, indent=1) + "\n"
+    try:
+        if open(ziel, encoding="utf-8").read() == text:
+            return True
+    except OSError:
+        pass
+    with open(ziel + ".neu", "w", encoding="utf-8", newline="\n") as f:
+        f.write(text)
+    os.chmod(ziel + ".neu", 0o644)
+    os.replace(ziel + ".neu", ziel)
+    return True
 
 
 def mod_schreiben(liste):
     """Gepflegte Datei (alle Zeilen) und veroeffentlichte Fassung (nur aktive) schreiben."""
     dateien = [(MOD_DATEI, {"moderatoren": liste})]
     if os.path.isdir(WEBROOT):
-        dateien.append((os.path.join(WEBROOT, "moderation.json"), mod_oeffentlich(liste)))
+        dateien.append((os.path.join(WEBROOT, "moderation.json"), mod_oeffentlich(liste)))   # Termin von heute hat Vorrang
     for ziel, inhalt in dateien:
         tmp = ziel + ".neu"
         with open(tmp, "w", encoding="utf-8", newline="\n") as f:
@@ -829,7 +889,8 @@ class Handler(BaseHTTPRequestHandler):
             return self.senden(200, dict(d, heute=time.strftime("%Y-%m-%d"), heute_art=doku_heute(d),
                                          veroeffentlicht=os.path.exists(os.path.join(WEBROOT, "doku.json"))))
         if pfad.path == "/api/moderation":
-            return self.senden(200, {"moderatoren": mod_lesen(), "max": MOD_ANZAHL,
+            m = mod_lesen()
+            return self.senden(200, {"moderatoren": m, "max": MOD_ANZAHL, "heute": mod_oeffentlich(m),
                                      "veroeffentlicht": os.path.exists(os.path.join(WEBROOT, "moderation.json"))})
         if pfad.path == "/api/vpn":
             name = urllib.parse.parse_qs(pfad.query).get("name", [""])[0]
@@ -857,8 +918,65 @@ class Handler(BaseHTTPRequestHandler):
             return self.senden(200, daten, "application/zip", {"Content-Disposition": f'attachment; filename="{name}"'})
         self.senden(404, {"fehler": "nicht gefunden"})
 
+    def backup_hochladen(self):
+        """Rohe Datei im Body (nginx erlaubt dafuer grosse Anfragen). Name als ?name=..., ?ersetzen=1 ueberschreibt."""
+        s = self.sitzung()
+        if not s:
+            return self.senden(401, {"fehler": "nicht angemeldet"})
+        if not secrets.compare_digest(self.headers.get("X-CSRF", ""), s["csrf"]):
+            return self.senden(403, {"fehler": "Sicherheitspruefung fehlgeschlagen. Seite neu laden."})
+        q = urllib.parse.parse_qs(urllib.parse.urlparse(self.path).query)
+        name = q.get("name", [""])[0]
+        ersetzen = q.get("ersetzen", [""])[0] == "1"
+        try:
+            laenge = int(self.headers.get("Content-Length") or 0)
+        except ValueError:
+            laenge = 0
+        self.close_connection = True   # Body wird bei Fehlern nicht gelesen
+        if not BACKUP_NAME_RE.fullmatch(name):
+            return self.senden(400, {"fehler": "Dateiname: nur Buchstaben, Ziffern, . _ - und Endung .sqlite (keine Umlaute/Leerzeichen)."})
+        if not 100 <= laenge <= BACKUP_MAX:
+            return self.senden(400, {"fehler": f"Datei leer oder zu gross (hoechstens {BACKUP_MAX // 1048576} MB)."})
+        ziel = os.path.join(BACKUP_DIR, name)
+        if os.path.exists(ziel) and not ersetzen:
+            return self.senden(409, {"fehler": f"{name} gibt es schon.", "vorhanden": True})
+        if AUFTRAEGE.laufend:
+            return self.senden(409, {"fehler": f"Es laeuft schon ein Auftrag ({AUFTRAEGE.laufend['titel']}). Bitte warten."})
+        os.makedirs(BACKUP_DIR, exist_ok=True)
+        frei = shutil.disk_usage(BACKUP_DIR).free
+        if frei < laenge + 2 * 1024 ** 3:
+            return self.senden(507, {"fehler": "Zu wenig freier Platz auf dem Server (mindestens 2 GB muessen frei bleiben)."})
+        tmp = os.path.join(BACKUP_DIR, f".hochladen-{secrets.token_hex(4)}.tmp")
+        try:
+            rest, kopf = laenge, b""
+            with open(tmp, "wb") as f:
+                while rest > 0:
+                    stueck = self.rfile.read(min(rest, 1048576))
+                    if not stueck:
+                        raise OSError("Verbindung abgebrochen")
+                    if len(kopf) < 16:
+                        kopf += stueck[:16 - len(kopf)]
+                    f.write(stueck)
+                    rest -= len(stueck)
+            if kopf != b"SQLite format 3\x00":
+                os.remove(tmp)
+                return self.senden(400, {"fehler": "Das ist keine SQLite-Datei (SVWS-Backup *.sqlite)."})
+            os.chmod(tmp, 0o644)
+            os.replace(tmp, ziel)
+            backup_vergessen(name)
+        except OSError as e:
+            try:
+                os.remove(tmp)
+            except OSError:
+                pass
+            return self.senden(500, {"fehler": f"Hochladen fehlgeschlagen: {e}"})
+        audit(f"BACKUP-HOCHGELADEN {s['benutzer']} {name} {laenge} Bytes{' (ersetzt)' if ersetzen else ''}")
+        return self.senden(200, {"backups": backups_stand(), "datei": name})
+
     def do_POST(self):
         pfad = urllib.parse.urlparse(self.path).path
+        if pfad == "/api/backup-hochladen":
+            return self.backup_hochladen()
         try:
             body = self.json_body()
         except Exception:
@@ -935,6 +1053,18 @@ class Handler(BaseHTTPRequestHandler):
                 return self.senden(500, {"fehler": f"Konnte nicht speichern: {e}"})
             audit(f"BACKUP-AUSWAHL {s['benutzer']} {n} ausgewaehlt, abgewaehlt: {', '.join(aus) or '-'}")
             return self.senden(200, {"backups": backups_stand()})
+        if pfad == "/api/backup-loeschen":
+            name = body.get("datei")
+            if name not in {x["datei"] for x in backups_stand()}:
+                return self.senden(400, {"fehler": "Datei nicht (mehr) vorhanden. Seite neu laden."})
+            if AUFTRAEGE.laufend:
+                return self.senden(409, {"fehler": f"Es laeuft schon ein Auftrag ({AUFTRAEGE.laufend['titel']}). Bitte warten."})
+            try:
+                backup_loeschen(name)
+            except OSError as e:
+                return self.senden(500, {"fehler": f"Konnte nicht loeschen: {e}"})
+            audit(f"BACKUP-GELOESCHT {s['benutzer']} {name}")
+            return self.senden(200, {"backups": backups_stand()})
         if pfad == "/api/termine":
             termine = body.get("termine")
             if (not isinstance(body.get("offiziell"), bool) or body.get("eigene") not in DOKU_MODI
@@ -945,13 +1075,26 @@ class Handler(BaseHTTPRequestHandler):
                     return self.senden(400, {"fehler": f"Ungueltiges Datum: {k}"})
                 if v not in DOKU_ARTEN:
                     return self.senden(400, {"fehler": f"Ungueltige Fortbildung am {k}: {v} (s1, r1, r2)"})
+            moderation = body.get("moderation", {})
+            if not isinstance(moderation, dict):
+                return self.senden(400, {"fehler": "ungueltige Anfrage"})
+            mod_namen = {e["name"] for e in mod_lesen() if e["name"]}
+            mod_namen |= {n for v in doku_lesen()["moderation"].values() for n in v}   # schon gespeicherte (evtl. umbenannt) bleiben erlaubt
+            for k, v in moderation.items():
+                if k not in termine or not isinstance(v, list) or len(v) > MOD_ANZAHL:
+                    return self.senden(400, {"fehler": f"Moderation fuer {k}: kein Termin an diesem Tag."})
+                for n in v:
+                    if n not in mod_namen:
+                        return self.senden(400, {"fehler": f"{n} steht nicht in der Moderatorenliste (Reiter Moderation)."})
             d = {"offiziell": body["offiziell"], "offiziell_url": DOKU_STANDARD["offiziell_url"],
-                 "eigene": body["eigene"], "termine": dict(sorted(termine.items()))}
+                 "eigene": body["eigene"], "termine": dict(sorted(termine.items())),
+                 "moderation": {k: list(dict.fromkeys(v)) for k, v in sorted(moderation.items()) if v}}
             try:
                 live = doku_schreiben(d)
+                mod_veroeffentlichen()
             except OSError as e:
                 return self.senden(500, {"fehler": f"Konnte nicht speichern: {e}"})
-            audit(f"TERMINE {s['benutzer']} offiziell={d['offiziell']} eigene={d['eigene']} {len(termine)} Termine, heute={doku_heute(d)}")
+            audit(f"TERMINE {s['benutzer']} offiziell={d['offiziell']} eigene={d['eigene']} {len(termine)} Termine, {len(d['moderation'])} mit Moderation, heute={doku_heute(d)}")
             return self.senden(200, dict(d, heute=time.strftime("%Y-%m-%d"), heute_art=doku_heute(d), veroeffentlicht=live))
         if pfad == "/api/moderation":
             roh = body.get("moderatoren")
@@ -978,7 +1121,7 @@ class Handler(BaseHTTPRequestHandler):
                 return self.senden(500, {"fehler": f"Konnte nicht speichern: {e}"})
             aktiv = [e["name"] for e in liste if e["aktiv"]]
             audit(f"MODERATION {s['benutzer']} {sum(1 for e in liste if e['name'])} eingetragen, aktiv: {', '.join(aktiv) or '-'}")
-            return self.senden(200, {"moderatoren": liste, "max": MOD_ANZAHL, "veroeffentlicht": live})
+            return self.senden(200, {"moderatoren": liste, "max": MOD_ANZAHL, "heute": mod_oeffentlich(liste), "veroeffentlicht": live})
         if pfad == "/api/aktion":
             name = body.get("aktion")
             if name not in AKTIONEN:
@@ -1062,6 +1205,10 @@ def tn_liste_pflegen():
                     alt = text
         except Exception as e:
             print(f"teilnehmer.json: {e}", flush=True)
+        try:
+            mod_veroeffentlichen()
+        except Exception as e:
+            print(f"moderation.json: {e}", flush=True)
         time.sleep(20)
 
 

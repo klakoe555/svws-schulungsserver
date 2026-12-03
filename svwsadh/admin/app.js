@@ -231,7 +231,7 @@ function zeigeAuswahl() {
 function sperreKnoepfe() {
   const laeuft = !!(STATUS && STATUS.auftrag) || !!laufenderAuftrag;
   document.querySelectorAll("[data-sammel]").forEach((b) => (b.disabled = laeuft || auswahl.size === 0));
-  document.querySelectorAll("[data-aktion],[data-einzel],[data-param],[data-modul],[data-client],[data-lbp],#pc-speichern,#backup-speichern,#vpn-bis-speichern,#vpn-bis-aus,#vpn-neu").forEach((b) => (b.disabled = laeuft));
+  document.querySelectorAll("[data-aktion],[data-einzel],[data-param],[data-modul],[data-client],[data-lbp],#pc-speichern,#backup-speichern,#backup-datei,#vpn-bis-speichern,#vpn-bis-aus,#vpn-neu").forEach((b) => (b.disabled = laeuft));
 }
 
 function waehle(alle) {
@@ -363,19 +363,76 @@ function zeichneBackups() {
   if (backupGeaendert) return;          // ungespeicherte Haken nicht beim Neuladen ueberschreiben
   const liste = STATUS.backups || [], tb = $("#backup-tabelle tbody"); tb.replaceChildren();
   if (!liste.length) {
-    tb.append(el("tr", {}, el("td", { colSpan: 5, class: "hinweis", text: "Keine .sqlite-Dateien im Ordner backups." })));
+    tb.append(el("tr", {}, el("td", { colSpan: 6, class: "hinweis", text: "Keine .sqlite-Dateien im Ordner backups." })));
   }
   for (const x of liste) {
     const cb = el("input", { type: "checkbox", checked: x.import, "data-schema": x.schema });
     cb.setAttribute("aria-label", x.datei);
     cb.addEventListener("change", () => { backupGeaendert = true; zeigeBackupStand(); });
+    const weg = el("button", { text: "Löschen", class: "klein gefahr", type: "button" }); weg.dataset.einzel = "backup_loeschen";
+    weg.addEventListener("click", () => loescheBackup(x.datei));
     const zeile = el("tr", {}, el("td", {}, cb), el("td", { text: x.datei, class: "mono" }),
-      el("td", { text: x.schema, class: "mono schema" }), el("td", { text: `${x.mb} MB`, class: "zahl" }), el("td", { text: x.datum }));
+      el("td", { text: x.schema, class: "mono schema" }), el("td", { text: `${x.mb} MB`, class: "zahl" }), el("td", { text: x.datum }),
+      el("td", { class: "aktionen" }, weg));
     zeile.querySelector("td:nth-child(2)").addEventListener("click", () => { cb.checked = !cb.checked; cb.dispatchEvent(new Event("change")); });
     tb.append(zeile);
   }
   zeigeBackupStand();
+  sperreKnoepfe();
 }
+async function loescheBackup(datei) {
+  if (!await frage(`Backup ${datei} löschen?`, "Die Datei wird vom Server gelöscht und beim nächsten Bau der Vorlage nicht mehr importiert. Die vorhandene Vorlage und die Teilnehmer-Container behalten ihre Datenbanken. Eine Aktualisierung mit install.sh holt die Datei nicht zurück.")) return;
+  try {
+    const r = await api("/api/backup-loeschen", { datei });
+    backupGeaendert = false; STATUS.backups = r.backups; zeichneBackups();
+    meldung(`${datei} gelöscht.`);
+  } catch (e) { meldung(e.message, true); }
+}
+// Hochladen: rohe Datei per XMLHttpRequest (mit Fortschritt), eine nach der anderen
+function ladeHoch(datei, ersetzen) {
+  return new Promise((ok, fehler) => {
+    const x = new XMLHttpRequest();
+    x.open("POST", `/api/backup-hochladen?name=${encodeURIComponent(datei.name)}${ersetzen ? "&ersetzen=1" : ""}`);
+    x.setRequestHeader("X-CSRF", ICH.csrf);
+    x.setRequestHeader("Content-Type", "application/octet-stream");
+    x.upload.onprogress = (e) => { if (e.lengthComputable) $("#backup-fortschritt").value = Math.round(e.loaded / e.total * 100); };
+    x.onload = () => {
+      let j = {}; try { j = JSON.parse(x.responseText); } catch (e) { /* leer */ }
+      if (x.status === 413) j.fehler = "Datei zu groß für den Webserver (nginx). Auf dem Server einmal install.sh --nur-dateien ausführen.";
+      if (x.status >= 200 && x.status < 300) ok(j); else fehler(Object.assign(new Error(j.fehler || "Fehler " + x.status), { status: x.status, vorhanden: j.vorhanden }));
+    };
+    x.onerror = () => fehler(new Error("Verbindung abgebrochen."));
+    x.send(datei);
+  });
+}
+async function hochladen(dateien) {
+  dateien = [...dateien];
+  if (!dateien.length) return;
+  const st = $("#backup-hochladen-stand"), bar = $("#backup-fortschritt");
+  $("#backup-datei").disabled = true; bar.hidden = false;
+  let n = 0;
+  for (const d of dateien) {
+    if (!/\.sqlite$/i.test(d.name)) { meldung(`${d.name}: nur .sqlite-Dateien.`, true); continue; }
+    st.textContent = `Lade ${d.name} hoch (${(d.size / 1048576).toFixed(1)} MB) …`; bar.value = 0;
+    try {
+      let r;
+      try { r = await ladeHoch(d, false); } catch (e) {
+        if (!e.vorhanden) throw e;
+        if (!await frage(`${d.name} ersetzen?`, "Eine Datei mit diesem Namen liegt schon auf dem Server. Soll sie durch die neue ersetzt werden?")) continue;
+        r = await ladeHoch(d, true);
+      }
+      STATUS.backups = r.backups; n++;
+    } catch (e) { meldung(`${d.name}: ${e.message}`, true); }
+  }
+  bar.hidden = true; $("#backup-datei").disabled = false; $("#backup-datei").value = "";
+  st.textContent = n ? `${n} Datei${n === 1 ? "" : "en"} hochgeladen (automatisch angehakt).` : "";
+  backupGeaendert = false; zeichneBackups();
+}
+$("#backup-datei").addEventListener("change", (e) => hochladen(e.target.files));
+const ablage = $("#backup-ablage");
+ablage.addEventListener("dragover", (e) => { e.preventDefault(); ablage.classList.add("drueber"); });
+ablage.addEventListener("dragleave", () => ablage.classList.remove("drueber"));
+ablage.addEventListener("drop", (e) => { e.preventDefault(); ablage.classList.remove("drueber"); hochladen(e.dataTransfer.files); });
 $("#backup-alle").addEventListener("change", (e) => {
   backupHaken().forEach((c) => (c.checked = e.target.checked)); backupGeaendert = true; zeigeBackupStand();
 });
@@ -497,7 +554,9 @@ async function ladeTermine() {
 
 function dokuEinstellung() {
   const r = document.querySelector("input[name=doku-eigene]:checked");
-  return { offiziell: $("#doku-offiziell").checked, eigene: r ? r.value : "kalender", termine: DOKU.termine };
+  const moderation = {};   // nur fuer Tage, an denen noch ein Termin steht
+  for (const [t, namen] of Object.entries(DOKU.moderation || {})) if (DOKU.termine[t] && namen.length) moderation[t] = namen;
+  return { offiziell: $("#doku-offiziell").checked, eigene: r ? r.value : "kalender", termine: DOKU.termine, moderation };
 }
 
 function zeigeDokuStand() {
@@ -553,20 +612,80 @@ function zeichneTermine() {
   };
   for (const t of tage) {
     const b = bloecke[bloecke.length - 1], art = DOKU.termine[t];
-    if (b && b.art === art && nurWochenendeDazwischen(b.bis, t)) { b.bis = t; b.n++; }
-    else bloecke.push({ art, von: t, bis: t, n: 1 });
+    const mods = ((DOKU.moderation || {})[t] || []).join("|");
+    if (b && b.art === art && b.mods === mods && nurWochenendeDazwischen(b.bis, t)) { b.bis = t; b.n++; b.tage.push(t); }
+    else bloecke.push({ art, von: t, bis: t, n: 1, mods, tage: [t] });
   }
   if (!bloecke.length) liste.append(el("p", { class: "hinweis", text: "Keine kommenden Termine eingetragen." }));
   for (const b of bloecke.slice(0, 12)) {
     const z = el("div", { class: "kal-block" },
       el("span", { class: "art " + b.art, text: ART_NAME[b.art] }),
       el("span", { text: b.von === b.bis ? kurzDatum(b.von) : `${kurzDatum(b.von)} – ${kurzDatum(b.bis)}` }),
-      el("span", { class: "hinweis", text: `${b.n} Tag${b.n === 1 ? "" : "e"}` }));
+      el("span", { class: "hinweis", text: `${b.n} Tag${b.n === 1 ? "" : "e"}` }),
+      el("span", { class: "mod-namen", text: b.mods ? "Moderation: " + b.mods.split("|").join(", ") : "" }));
+    const bearbeiten = el("button", { class: "klein", type: "button", text: "Bearbeiten" });
+    bearbeiten.addEventListener("click", (ev) => { ev.stopPropagation(); oeffneTermin(b); });
+    z.append(bearbeiten);
     z.addEventListener("click", () => { const d = ausIso(b.von); kalMonat = new Date(d.getFullYear(), d.getMonth(), 1); zeichneTermine(); });
     liste.append(z);
   }
   zeigeDokuStand();
 }
+
+// Termin bearbeiten: Fortbildung, Zeitraum (ohne Sa/So, wenn gewuenscht) und Moderation aus der Liste im Reiter Moderation
+async function oeffneTermin(b) {
+  if (!MOD.length) { try { MOD = (await api("/api/moderation")).moderatoren; } catch (e) { /* leer */ } }
+  const neu = !b, ed = $("#termin-editor");
+  const art = el("select", {}, ...Object.keys(ART_NAME).map((a) => el("option", { value: a, text: ART_NAME[a], selected: b && b.art === a })));
+  const von = el("input", { type: "date", value: b ? b.von : (DOKU.heute || iso(new Date())) });
+  const bis = el("input", { type: "date", value: b ? b.bis : (DOKU.heute || iso(new Date())) });
+  const ohneWe = el("input", { type: "checkbox", checked: true });
+  const gewaehlt = new Set(b && b.mods ? b.mods.split("|") : []);
+  const namen = MOD.filter((m) => m.name).map((m) => m.name);
+  for (const n of gewaehlt) if (!namen.includes(n)) namen.push(n);   // Name nicht mehr in der Liste: trotzdem zeigen
+  const mods = el("div", { class: "mods" }, ...(namen.length ? namen.map((n) => {
+    const c = el("input", { type: "checkbox", value: n, checked: gewaehlt.has(n) });
+    return el("label", {}, c, " " + n);
+  }) : [el("span", { class: "hinweis", text: "Noch keine Moderatoren – im Reiter „Moderation“ eintragen." })]));
+  const ok = el("button", { class: "haupt", type: "button", text: "Übernehmen und speichern" });
+  const loeschen = el("button", { class: "gefahr", type: "button", text: "Termin löschen", hidden: neu });
+  const abbrechen = el("button", { class: "leise", type: "button", text: "Abbrechen" });
+  ed.replaceChildren(
+    el("b", { text: neu ? "Neuer Termin" : `Termin ${ART_NAME[b.art]} ${kurzDatum(b.von)}${b.von === b.bis ? "" : " – " + kurzDatum(b.bis)} bearbeiten` }),
+    el("div", { class: "zeile" }, el("label", {}, "Fortbildung ", art), el("label", {}, "von ", von), el("label", {}, "bis ", bis),
+      el("label", {}, ohneWe, " ohne Samstag/Sonntag")),
+    el("div", { class: "zeile" }, el("span", { text: "Moderation an diesen Tagen:" }), mods),
+    el("p", { class: "hinweis", text: "Ohne Haken zeigen die Startseiten die im Reiter „Moderation“ aktiven Personen." }),
+    el("div", { class: "knoepfe" }, ok, loeschen, abbrechen));
+  ed.hidden = false; ed.scrollIntoView({ block: "nearest" });
+  abbrechen.addEventListener("click", () => (ed.hidden = true));
+  const alteTage = b ? b.tage : [];
+  const entferne = () => { for (const t of alteTage) { delete DOKU.termine[t]; if (DOKU.moderation) delete DOKU.moderation[t]; } };
+  loeschen.addEventListener("click", async () => {
+    if (!await frage("Termin löschen?", `${ART_NAME[b.art]} ${kurzDatum(b.von)}${b.von === b.bis ? "" : " – " + kurzDatum(b.bis)} (${b.n} Tag${b.n === 1 ? "" : "e"}) wird aus dem Kalender entfernt.`)) return;
+    entferne(); ed.hidden = true; await speichereTermine();
+  });
+  ok.addEventListener("click", async () => {
+    if (!von.value || !bis.value || bis.value < von.value) return meldung("Bitte einen gültigen Zeitraum wählen (bis nicht vor von).", true);
+    const tage = [];
+    for (const d = ausIso(von.value); iso(d) <= bis.value; d.setDate(d.getDate() + 1)) {
+      if (ohneWe.checked && (d.getDay() + 6) % 7 > 4) continue;
+      tage.push(iso(d));
+      if (tage.length > 400) return meldung("Zeitraum zu lang.", true);
+    }
+    if (!tage.length) return meldung("Im Zeitraum liegt kein Tag (nur Wochenende?).", true);
+    const fremd = tage.filter((t) => DOKU.termine[t] && !alteTage.includes(t));
+    if (fremd.length && !await frage("Andere Termine überschreiben?", `An ${fremd.length} Tag(en) steht schon ein anderer Termin (z. B. ${kurzDatum(fremd[0])}). Diese Tage werden mit dem neuen Termin überschrieben.`)) return;
+    const namenNeu = [...mods.querySelectorAll("input:checked")].map((c) => c.value);
+    entferne();
+    DOKU.moderation = DOKU.moderation || {};
+    for (const t of tage) { DOKU.termine[t] = art.value; if (namenNeu.length) DOKU.moderation[t] = namenNeu; else delete DOKU.moderation[t]; }
+    ed.hidden = true;
+    const d = ausIso(tage[0]); kalMonat = new Date(d.getFullYear(), d.getMonth(), 1);
+    await speichereTermine();
+  });
+}
+$("#termin-neu").addEventListener("click", () => oeffneTermin(null));
 
 // Klick bzw. Ziehen ueber die Tage
 document.querySelectorAll(".kal").forEach((t) => {
@@ -590,13 +709,15 @@ $("#kal-vor").addEventListener("click", () => blaettern(1));
 $("#kal-heute").addEventListener("click", () => { const h = DOKU.heute ? ausIso(DOKU.heute) : new Date(); kalMonat = new Date(h.getFullYear(), h.getMonth(), 1); zeichneTermine(); });
 $("#doku-offiziell").addEventListener("change", () => { dokuGeaendert = true; zeigeDokuStand(); });
 document.querySelectorAll("input[name=doku-eigene]").forEach((r) => r.addEventListener("change", () => { dokuGeaendert = true; zeigeDokuStand(); }));
-document.querySelectorAll(".doku-speichern").forEach((b) => b.addEventListener("click", async () => {
+async function speichereTermine() {
   try {
     DOKU = await api("/api/termine", dokuEinstellung());
     dokuGeaendert = false; zeichneTermine();
     meldung(DOKU.veroeffentlicht ? "Gespeichert. Die Teilnehmerseiten zeigen es nach spätestens 30 Sekunden." : "Gespeichert, aber nicht veröffentlicht: Webordner fehlt (Startseite neu erzeugen).", !DOKU.veroeffentlicht);
-  } catch (e) { meldung(e.message, true); }
-}));
+    ladeModeration();
+  } catch (e) { dokuGeaendert = true; zeichneTermine(); meldung(e.message, true); }
+}
+document.querySelectorAll(".doku-speichern").forEach((b) => b.addEventListener("click", speichereTermine));
 window.addEventListener("beforeunload", (ev) => { if (dokuGeaendert || modGeaendert) { ev.preventDefault(); ev.returnValue = ""; } });
 
 // ---------------------------------------------------------------- Moderation: Namen und E-Mail auf den Startseiten
@@ -604,10 +725,10 @@ let MOD = [], modGeaendert = false;
 const MAIL_OK = /^[^@\s<>"'()]{1,64}@[A-Za-z0-9.-]{1,190}\.[A-Za-z]{2,24}$/;
 
 async function ladeModeration() {
-  try { const d = await api("/api/moderation"); MOD = d.moderatoren; modVeroeffentlicht = d.veroeffentlicht; } catch (e) { return; }
+  try { const d = await api("/api/moderation"); MOD = d.moderatoren; modVeroeffentlicht = d.veroeffentlicht; modHeute = d.heute; } catch (e) { return; }
   modGeaendert = false; zeichneModeration();
 }
-let modVeroeffentlicht = true;
+let modVeroeffentlicht = true, modHeute = null;
 
 function modAusFeldern() {
   document.querySelectorAll("#mod-tabelle tbody tr").forEach((tr, i) => {
@@ -647,8 +768,10 @@ function zeichneModeration() {
 
 function zeigeModStand() {
   const aktiv = MOD.filter((m) => m.aktiv && m.name);
-  $("#mod-vorschau").replaceChildren(el("b", { text: "Auf den Startseiten: " }),
-    aktiv.length ? aktiv.map((m) => m.name + (m.email ? ` (${m.email})` : "")).join(", ") : "niemand (Bereich „Moderation“ wird ausgeblendet)");
+  const termin = modHeute && modHeute.termin ? modHeute.moderatoren : null;
+  $("#mod-vorschau").replaceChildren(el("b", { text: termin ? "Heute laut Termin (Reiter „Termine“) auf den Startseiten: " : "Auf den Startseiten: " }),
+    termin ? termin.map((m) => m.name + (m.email ? ` (${m.email})` : "")).join(", ") :
+    (aktiv.length ? aktiv.map((m) => m.name + (m.email ? ` (${m.email})` : "")).join(", ") : "niemand (Bereich „Moderation“ wird ausgeblendet)"));
   const s = $("#mod-stand");
   s.textContent = modGeaendert ? "Nicht gespeichert." : (modVeroeffentlicht === false ? "Die Startseiten haben noch keine Liste (/moderation.json fehlt): bitte speichern." : "");
   s.classList.toggle("fehler-text", modGeaendert);
@@ -663,7 +786,7 @@ async function speichereModeration(felderSchonGelesen) {
   }
   try {
     const d = await api("/api/moderation", { moderatoren: MOD });
-    MOD = d.moderatoren; modVeroeffentlicht = d.veroeffentlicht; modGeaendert = false; zeichneModeration();
+    MOD = d.moderatoren; modVeroeffentlicht = d.veroeffentlicht; modHeute = d.heute; modGeaendert = false; zeichneModeration();
     meldung(d.veroeffentlicht ? "Gespeichert. Die Startseiten zeigen es nach spätestens 30 Sekunden." : "Gespeichert, aber nicht veröffentlicht: Webordner fehlt (Startseite neu erzeugen).", !d.veroeffentlicht);
   } catch (e) { meldung(e.message, true); await ladeModeration(); }
 }

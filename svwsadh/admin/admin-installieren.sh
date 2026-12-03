@@ -94,6 +94,7 @@ $ERLAUBT
 }
 EOF
 ln -sf /etc/nginx/sites-available/svws-admin /etc/nginx/sites-enabled/svws-admin
+bash "$ADMIN_DIR/nginx-hochladen.sh" >/dev/null || true
 nginx -t
 systemctl enable nginx >/dev/null 2>&1 || true
 systemctl reload nginx || systemctl restart nginx

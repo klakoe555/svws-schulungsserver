@@ -137,9 +137,17 @@ if [ "$BACKUPS" = 1 ]; then
   n=0
   for f in "$QUELLE"/backups/*.sqlite; do
     [ -e "$f" ] || continue
+    # in der Admin-Oberflaeche geloeschte Backups nicht wieder hineinkopieren
+    if [ -f "$ZIEL/backups/geloescht.txt" ] && tr -d '\r' < "$ZIEL/backups/geloescht.txt" | grep -qxF -- "$(basename "$f")"; then continue; fi
     if [ ! -e "$ZIEL/backups/$(basename "$f")" ]; then install -m 644 "$f" "$ZIEL/backups/"; n=$((n + 1)); fi
   done
-  log "Datenbanken: $n neu nach $ZIEL/backups kopiert, vorhandene nicht ueberschrieben ($(ls "$ZIEL"/backups/*.sqlite 2>/dev/null | wc -l) insgesamt)."
+  log "Datenbanken: $n neu nach $ZIEL/backups kopiert, vorhandene und geloeschte nicht ueberschrieben ($(ls "$ZIEL"/backups/*.sqlite 2>/dev/null | wc -l) insgesamt)."
+fi
+
+# Laufende Admin-Oberflaeche auf den neuen Stand bringen (Zertifikat und erlaubte Netze bleiben unveraendert)
+if systemctl is-active --quiet svws-admin 2>/dev/null; then
+  [ -f "$ZIEL/admin/nginx-hochladen.sh" ] && { bash "$ZIEL/admin/nginx-hochladen.sh" || true; }
+  systemctl restart svws-admin && log "Admin-Oberflaeche neu gestartet (Version $VERSION)."
 fi
 
 # --- schulung.conf ---------------------------------------------------------------
