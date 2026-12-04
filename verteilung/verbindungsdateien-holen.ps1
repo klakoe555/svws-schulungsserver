@@ -9,7 +9,7 @@
 #   -Ziel <Ordner>       anderer Zielordner (zum Testen)
 #   -Probelauf           nur anzeigen, nichts kopieren oder loeschen
 #   -AltServer <IP>      .con-Dateien, die noch auf diesen frueheren Server zeigen, entfernen (Standard 10.100.1.1, leer = keine)
-#   -OhneVerknuepfung    keine Desktop-Verknuepfung "Svws-Server-Web-Client" anlegen
+#   -OhneVerknuepfung    keine Desktop-Verknuepfungen "Svws-Server-Web-Client" und "Startseite" anlegen
 #   -OhneZertifikat      SVWS-Schulung.cer nicht installieren
 #   -Still               fuer Autostart/Anmeldeskript (wertet nur die .cmd aus: Fenster bleibt nur bei Fehler offen)
 #   -Knopf               Aufruf ueber den Knopf "Verbindungsdateien holen" der persoenlichen Startseite
@@ -134,8 +134,20 @@ foreach ($e in $eintraege) {
     }
 }
 
-# 6. Desktop-Verknuepfung zum SVWS-Web-Client des eigenen Containers (Adresse aus SVWSServerURL der .con-Datei)
+# 6. Desktop-Verknuepfungen: "Startseite" (Schulungsserver) und "Svws-Server-Web-Client" (eigener Container,
+#    Adresse aus SVWSServerURL der .con-Datei). Vorhandene gleichnamige Verknuepfungen werden ersetzt.
+function Set-DesktopVerknuepfung([string]$name, [string]$ziel) {
+    $lnk = Join-Path ([Environment]::GetFolderPath('Desktop')) "$name.url"
+    Write-Host "Desktop-Verknuepfung $name -> $ziel"
+    if ($Probelauf) { return }
+    try {
+        Set-Content -LiteralPath $lnk -Encoding ASCII -Value @('[InternetShortcut]', "URL=$ziel")
+    } catch {
+        Write-Host "Hinweis: Verknuepfung $name konnte nicht angelegt werden ($($_.Exception.Message))." -ForegroundColor Yellow
+    }
+}
 if (-not $OhneVerknuepfung) {
+    Set-DesktopVerknuepfung 'Startseite' "http://$Server/"
     $svwsUrl = $null
     $leser = New-Object System.IO.StreamReader($eintraege[0].Open())
     try { $inhalt = $leser.ReadToEnd() } finally { $leser.Dispose() }
@@ -143,16 +155,7 @@ if (-not $OhneVerknuepfung) {
     if (-not $svwsUrl) {
         Write-Host 'Hinweis: SVWS-Adresse nicht in der Verbindungsdatei gefunden - keine Desktop-Verknuepfung.' -ForegroundColor Yellow
     } else {
-        $desktop = [Environment]::GetFolderPath('Desktop')
-        $lnk = Join-Path $desktop 'Svws-Server-Web-Client.url'
-        Write-Host "Desktop-Verknuepfung Svws-Server-Web-Client -> $svwsUrl"
-        if (-not $Probelauf) {
-            try {
-                Set-Content -LiteralPath $lnk -Encoding ASCII -Value @('[InternetShortcut]', "URL=$svwsUrl")
-            } catch {
-                Write-Host "Hinweis: Verknuepfung konnte nicht angelegt werden ($($_.Exception.Message))." -ForegroundColor Yellow
-            }
-        }
+        Set-DesktopVerknuepfung 'Svws-Server-Web-Client' $svwsUrl
     }
 }
 
