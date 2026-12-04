@@ -19,6 +19,7 @@
 param(
     [Parameter(Mandatory = $true)][string]$Server,
     [string]$Ziel = 'H:\SVWS-Arbeitsverzeichnis\Connection-Files',
+    [string]$AltServer = '10.100.1.1',   # .con-Dateien, die noch auf diesen alten Server zeigen, werden entfernt (leer = nichts entfernen)
     [switch]$Probelauf,
     [switch]$Still,
     [switch]$Knopf
@@ -103,6 +104,17 @@ if (Test-Path $Ziel) {
         Where-Object { $_.Name -match '_Tln_(\d{2})\.con$' -and $Matches[1] -ne $nn } |
         ForEach-Object {
             Write-Host "Entferne fremde Datei $($_.Name)"
+            if (-not $Probelauf) { Remove-Item $_.FullName -Force }
+        }
+}
+
+# 4b. Alte Verbindungsdateien zum frueheren Schulungsserver entfernen (Server=$AltServer, z. B. svwsNN_S1_Schulung.con)
+if ($AltServer -and (Test-Path $Ziel)) {
+    $muster = '^\s*(Server=' + [regex]::Escape($AltServer) + '\s*$|SVWSServerURL=(https?://)?' + [regex]::Escape($AltServer) + ':)'
+    Get-ChildItem $Ziel -Filter '*.con' -File |
+        Where-Object { $_.Name -notmatch '_Tln_\d{2}\.con$' -and (Select-String -LiteralPath $_.FullName -Pattern $muster -Quiet) } |
+        ForEach-Object {
+            Write-Host "Entferne alte Datei $($_.Name) (zeigt auf $AltServer)"
             if (-not $Probelauf) { Remove-Item $_.FullName -Force }
         }
 }
