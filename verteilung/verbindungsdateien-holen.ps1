@@ -10,6 +10,7 @@
 #   -Probelauf           nur anzeigen, nichts kopieren oder loeschen
 #   -AltServer <IP>      .con-Dateien, die noch auf diesen frueheren Server zeigen, entfernen (Standard 10.100.1.1, leer = keine)
 #   -OhneVerknuepfung    keine Desktop-Verknuepfung "Svws-Server-Web-Client" anlegen
+#   -OhneZertifikat      SVWS-Schulung.cer nicht installieren
 #   -Still               fuer Autostart/Anmeldeskript (wertet nur die .cmd aus: Fenster bleibt nur bei Fehler offen)
 #   -Knopf               Aufruf ueber den Knopf "Verbindungsdateien holen" der persoenlichen Startseite
 #                        (wertet nur die .cmd aus: Fenster schliesst sich nach Erfolg nach 5 Sekunden)
@@ -24,6 +25,7 @@ param(
     [string]$AltServer = '10.100.1.1',   # .con-Dateien, die noch auf diesen alten Server zeigen, werden entfernt (leer = nichts entfernen)
     [switch]$Probelauf,
     [switch]$OhneVerknuepfung,
+    [switch]$OhneZertifikat,
     [switch]$Still,
     [switch]$Knopf
 )
@@ -151,6 +153,36 @@ if (-not $OhneVerknuepfung) {
                 Write-Host "Hinweis: Verknuepfung konnte nicht angelegt werden ($($_.Exception.Message))." -ForegroundColor Yellow
             }
         }
+    }
+}
+
+# 7. Schulungszertifikat SVWS-Schulung.cer vom Server als vertrauenswuerdig eintragen
+#    (Benutzer-Speicher "Vertrauenswuerdige Stammzertifizierungsstellen", keine Adminrechte noetig;
+#    Windows fragt beim ersten Mal einmal nach - mit "Ja" bestaetigen). Schon vorhanden: nichts zu tun.
+if (-not $OhneZertifikat) {
+    $cerUrl = "http://$Server/SVWS-Schulung.cer"
+    try {
+        $cerDaten = $wc.DownloadData($cerUrl)
+        $cert = New-Object System.Security.Cryptography.X509Certificates.X509Certificate2(, $cerDaten)
+        if ($cert.Subject -notmatch '(^|,\s*)O=SVWS-Schulung(,|$)') {
+            Write-Host "Hinweis: $cerUrl ist kein Schulungszertifikat ($($cert.Subject)) - nicht installiert." -ForegroundColor Yellow
+        } else {
+            $vorhanden = @(Get-ChildItem Cert:\CurrentUser\Root, Cert:\LocalMachine\Root -ErrorAction SilentlyContinue |
+                Where-Object { $_.Thumbprint -eq $cert.Thumbprint }).Count -gt 0
+            if ($vorhanden) {
+                Write-Host "Zertifikat $($cert.Subject) ist schon installiert."
+            } else {
+                Write-Host "Installiere Zertifikat $($cert.Subject) (gueltig bis $($cert.NotAfter.ToString('dd.MM.yyyy')))."
+                Write-Host 'Windows fragt gleich nach, ob das Zertifikat installiert werden soll: mit "Ja" bestaetigen.' -ForegroundColor Cyan
+                if (-not $Probelauf) {
+                    $store = New-Object System.Security.Cryptography.X509Certificates.X509Store('Root', 'CurrentUser')
+                    $store.Open('ReadWrite')
+                    try { $store.Add($cert) } finally { $store.Close() }
+                }
+            }
+        }
+    } catch {
+        Write-Host "Hinweis: Zertifikat konnte nicht installiert werden ($($_.Exception.Message))." -ForegroundColor Yellow
     }
 }
 
