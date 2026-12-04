@@ -8,6 +8,8 @@
 #   -Server <IP[:Port]>  Schulungsserver (Pflicht)
 #   -Ziel <Ordner>       anderer Zielordner (zum Testen)
 #   -Probelauf           nur anzeigen, nichts kopieren oder loeschen
+#   -AltServer <IP>      .con-Dateien, die noch auf diesen frueheren Server zeigen, entfernen (Standard 10.100.1.1, leer = keine)
+#   -OhneVerknuepfung    keine Desktop-Verknuepfung "Svws-Server-Web-Client" anlegen
 #   -Still               fuer Autostart/Anmeldeskript (wertet nur die .cmd aus: Fenster bleibt nur bei Fehler offen)
 #   -Knopf               Aufruf ueber den Knopf "Verbindungsdateien holen" der persoenlichen Startseite
 #                        (wertet nur die .cmd aus: Fenster schliesst sich nach Erfolg nach 5 Sekunden)
@@ -21,6 +23,7 @@ param(
     [string]$Ziel = 'H:\SVWS-Arbeitsverzeichnis\Connection-Files',
     [string]$AltServer = '10.100.1.1',   # .con-Dateien, die noch auf diesen alten Server zeigen, werden entfernt (leer = nichts entfernen)
     [switch]$Probelauf,
+    [switch]$OhneVerknuepfung,
     [switch]$Still,
     [switch]$Knopf
 )
@@ -128,6 +131,29 @@ foreach ($e in $eintraege) {
         try { $ein.CopyTo($aus) } finally { $aus.Dispose(); $ein.Dispose() }
     }
 }
+
+# 6. Desktop-Verknuepfung zum SVWS-Web-Client des eigenen Containers (Adresse aus SVWSServerURL der .con-Datei)
+if (-not $OhneVerknuepfung) {
+    $svwsUrl = $null
+    $leser = New-Object System.IO.StreamReader($eintraege[0].Open())
+    try { $inhalt = $leser.ReadToEnd() } finally { $leser.Dispose() }
+    if ($inhalt -match '(?m)^\s*SVWSServerURL=(?:https?://)?([A-Za-z0-9.\-]+(?::\d+)?)\s*$') { $svwsUrl = "https://$($Matches[1])/#/login" }
+    if (-not $svwsUrl) {
+        Write-Host 'Hinweis: SVWS-Adresse nicht in der Verbindungsdatei gefunden - keine Desktop-Verknuepfung.' -ForegroundColor Yellow
+    } else {
+        $desktop = [Environment]::GetFolderPath('Desktop')
+        $lnk = Join-Path $desktop 'Svws-Server-Web-Client.url'
+        Write-Host "Desktop-Verknuepfung Svws-Server-Web-Client -> $svwsUrl"
+        if (-not $Probelauf) {
+            try {
+                Set-Content -LiteralPath $lnk -Encoding ASCII -Value @('[InternetShortcut]', "URL=$svwsUrl")
+            } catch {
+                Write-Host "Hinweis: Verknuepfung konnte nicht angelegt werden ($($_.Exception.Message))." -ForegroundColor Yellow
+            }
+        }
+    }
+}
+
 $zip.Dispose()
 
 Write-Host ''

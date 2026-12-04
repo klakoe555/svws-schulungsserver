@@ -14,6 +14,9 @@ Am Teilnehmer-PC:
 
 Der Server erkennt den PC an seiner IP (PC-Zuordnung in der Admin-Oberflaeche, Reiter Startseiten)
 und liefert nur dessen eigene Dateien nach H:\SVWS-Arbeitsverzeichnis\Connection-Files.
+Alte .con-Dateien, die noch auf den frueheren Server 10.100.1.1 zeigen, werden dabei entfernt.
+Ausserdem legt das Skript auf dem Desktop die Verknuepfung "Svws-Server-Web-Client" an:
+https://<eigener Container>:8443/#/login (Teilnehmer 1 = 10.100.1.2, Teilnehmer 15 = 10.100.1.16).
 Neue Dateien auf dem Server: Admin-Oberflaeche "Verbindungsdateien neu erstellen".
 
 Knopf auf der persoenlichen Startseite: Der erste Lauf dieses Skripts (Doppelklick oder Autostart)
